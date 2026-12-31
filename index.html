@@ -127,14 +127,27 @@ button:active { background: #0b4b80; }
   </div>
 </div>
 
+
 <script>
+/* =====================================
+   ME302C AI 操作中心
+   JavaScript V2.0
+   Android 4.3 / Chrome 70
+   ===================================== */
+
 var lastAnswer = "";
+var speechObject = null;
+var isSpeaking = false;
+
+/* ---------- 時鐘 ---------- */
 
 function updateClock() {
   var d = new Date();
+
   function two(n) {
     return n < 10 ? "0" + n : n;
   }
+
   document.getElementById("clock").innerHTML =
     d.getFullYear() + "/" +
     two(d.getMonth() + 1) + "/" +
@@ -143,28 +156,128 @@ function updateClock() {
     two(d.getMinutes()) + ":" +
     two(d.getSeconds());
 }
+
 updateClock();
 setInterval(updateClock, 1000);
 
+
+/* ---------- 對話訊息顯示 ---------- */
+
 function addMessage(text, className) {
   var chat = document.getElementById("chat");
+
   var line = document.createElement("div");
   line.className = className || "";
-  line.appendChild(document.createTextNode(text));
+
+  line.appendChild(
+    document.createTextNode(text)
+  );
+
   chat.appendChild(line);
   chat.scrollTop = chat.scrollHeight;
 }
 
+
+/* ---------- 停止語音 ---------- */
+
+function stopSpeech() {
+  if (window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
+
+  isSpeaking = false;
+  speechObject = null;
+}
+
+
+/* ---------- 播放中文語音 ---------- */
+
+function speakLast() {
+
+  if (!lastAnswer) {
+    alert("目前沒有 AI 回答可以播放。");
+    return;
+  }
+
+  if (!window.speechSynthesis ||
+      !window.SpeechSynthesisUtterance) {
+
+    alert("目前瀏覽器不支援語音播放。");
+    return;
+  }
+
+  try {
+
+    /* 停止前一次播放 */
+    stopSpeech();
+
+    var text = lastAnswer;
+
+    speechObject =
+      new SpeechSynthesisUtterance(text);
+
+    /* 設定繁體中文 */
+    speechObject.lang = "zh-TW";
+
+    /* 語速 */
+    speechObject.rate = 1.0;
+
+    /* 音調 */
+    speechObject.pitch = 1.0;
+
+    /* 音量 */
+    speechObject.volume = 1.0;
+
+    speechObject.onstart = function() {
+      isSpeaking = true;
+    };
+
+    speechObject.onend = function() {
+      isSpeaking = false;
+      speechObject = null;
+    };
+
+    speechObject.onerror = function() {
+      isSpeaking = false;
+      speechObject = null;
+    };
+
+    /* 開始播放 */
+    window.speechSynthesis.speak(
+      speechObject
+    );
+
+  } catch(e) {
+
+    isSpeaking = false;
+    speechObject = null;
+
+    alert("語音播放失敗，請再試一次。");
+  }
+}
+
+
+/* ---------- 傳送訊息給 Gemini ---------- */
+
 function sendMessage() {
-  var url = document.getElementById("worker").value;
-  var password = document.getElementById("password").value;
-  var message = document.getElementById("message").value;
-  var send = document.getElementById("send");
+
+  var url =
+    document.getElementById("worker").value;
+
+  var password =
+    document.getElementById("password").value;
+
+  var message =
+    document.getElementById("message").value;
+
+  var send =
+    document.getElementById("send");
 
   url = url.replace(/^\s+|\s+$/g, "");
   password = password.replace(/^\s+|\s+$/g, "");
   message = message.replace(/^\s+|\s+$/g, "");
 
+  /* 檢查輸入 */
   if (!url || !password || !message) {
     alert("請填寫 Worker 網址、密碼及問題。");
     return;
@@ -180,85 +293,137 @@ function sendMessage() {
     return;
   }
 
+  /* 停止前一次語音 */
+  stopSpeech();
+
+  /* 顯示使用者訊息 */
   addMessage("你：" + message, "user");
+
   document.getElementById("message").value = "";
-  addMessage("Gemini 正在思考，請稍候...", "small");
+
+  addMessage(
+    "Gemini 正在思考，請稍候……",
+    "small"
+  );
+
   send.disabled = true;
   send.innerHTML = "AI 回答中...";
 
+  /* 建立 POST 請求 */
   var xhr = new XMLHttpRequest();
+
   xhr.open("POST", url, true);
-  xhr.setRequestHeader("Content-Type", "application/json");
-  xhr.setRequestHeader("X-App-Password", password);
+
+  xhr.setRequestHeader(
+    "Content-Type",
+    "application/json"
+  );
+
+  xhr.setRequestHeader(
+    "X-App-Password",
+    password
+  );
 
   xhr.onreadystatechange = function() {
-    if (xhr.readyState !== 4) return;
+
+    if (xhr.readyState !== 4) {
+      return;
+    }
 
     send.disabled = false;
     send.innerHTML = "傳送訊息給 Gemini";
 
-    var chat = document.getElementById("chat");
-
     try {
-      var data = JSON.parse(xhr.responseText);
 
-      if (xhr.status >= 200 && xhr.status < 300 &&
+      var data = JSON.parse(
+        xhr.responseText
+      );
+
+      if (xhr.status >= 200 &&
+          xhr.status < 300 &&
           data.answer) {
+
+        /* 保存 AI 回答 */
         lastAnswer = data.answer;
-        addMessage("Gemini：" + data.answer, "answer");
+
+        /* 顯示文字回答 */
+        addMessage(
+          "Gemini：" + data.answer,
+          "answer"
+        );
+
+        /* 自動朗讀回答 */
+        speakLast();
+
       } else {
-        addMessage("連線失敗：" +
-          (data.detail || data.error || xhr.responseText),
-          "small");
+
+        addMessage(
+          "連線失敗：" +
+          (data.detail ||
+           data.error ||
+           xhr.responseText),
+          "small"
+        );
+
       }
+
     } catch(e) {
-      addMessage("伺服器回應無法解析，HTTP：" + xhr.status,
-        "small");
+
+      addMessage(
+        "伺服器回應無法解析，HTTP：" +
+        xhr.status,
+        "small"
+      );
+
     }
   };
 
+  /* 網路連線錯誤 */
   xhr.onerror = function() {
+
     send.disabled = false;
     send.innerHTML = "傳送訊息給 Gemini";
-    addMessage("網路連線失敗，請檢查網路及 Worker 網址。",
-      "small");
+
+    addMessage(
+      "網路連線失敗，請檢查網路及 Worker 網址。",
+      "small"
+    );
+
   };
 
-  xhr.send(JSON.stringify({message: message}));
+  /* 發送資料 */
+  xhr.send(
+    JSON.stringify({
+      message: message
+    })
+  );
 }
 
-function speakLast() {
-  if (!lastAnswer) {
-    alert("目前沒有 AI 回答可以播放。");
-    return;
-  }
 
-  if (!window.speechSynthesis ||
-      !window.SpeechSynthesisUtterance) {
-    alert("目前瀏覽器不支援語音播放，請使用文字回答。");
-    return;
-  }
-
-  try {
-    window.speechSynthesis.cancel();
-    var speech = new SpeechSynthesisUtterance(lastAnswer);
-    speech.lang = "zh-TW";
-    speech.rate = 1;
-    window.speechSynthesis.speak(speech);
-  } catch(e) {
-    alert("語音播放功能目前無法使用。");
-  }
-}
+/* ---------- 清除對話 ---------- */
 
 function clearChat() {
+
+  stopSpeech();
+
   document.getElementById("chat").innerHTML = "";
+
   lastAnswer = "";
 }
 
+
+/* ---------- 功能按鈕 ---------- */
+
 function showInfo(name) {
+
   document.getElementById("info").innerHTML =
     name + "：此功能將在後續版本加入。";
+
 }
+
+
+/* ---------- JavaScript 初始化完成 ---------- */
+
 </script>
 
 </body>
