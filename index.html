@@ -4,33 +4,42 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ME302C AI 操作中心</title>
+<title>ME302C AI 操作中心 V2.0</title>
+
 <style>
 * { box-sizing: border-box; }
+
 body {
   margin: 0;
-  padding: 14px;
+  padding: 12px;
   background: #101827;
   color: #eaf2ff;
   font-family: Arial, sans-serif;
 }
-.header {
-  padding: 16px;
-  background: #1b2b43;
-  border: 1px solid #34506f;
-  border-radius: 12px;
-}
-h1 { font-size: 22px; margin: 0 0 8px; }
-.clock { color: #65d5ff; font-size: 22px; }
-.status { color: #9db4ce; font-size: 13px; margin-top: 8px; }
-.panel {
-  margin-top: 14px;
+
+.header, .panel {
   padding: 14px;
   background: #1b2b43;
   border: 1px solid #34506f;
   border-radius: 12px;
+  margin-bottom: 12px;
 }
+
+h1 { font-size: 22px; margin: 0 0 8px; }
 h2 { font-size: 18px; margin: 0 0 12px; }
+
+.clock {
+  color: #65d5ff;
+  font-size: 21px;
+}
+
+.status, .small {
+  color: #9db4ce;
+  font-size: 13px;
+  margin-top: 8px;
+  line-height: 1.6;
+}
+
 input, textarea, button {
   width: 100%;
   padding: 12px;
@@ -38,106 +47,235 @@ input, textarea, button {
   border-radius: 8px;
   font-size: 16px;
 }
+
 input, textarea {
   color: #fff;
   background: #101827;
   border: 1px solid #49617d;
 }
-textarea { resize: vertical; }
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
 button {
   color: white;
   background: #1769aa;
   border: 0;
   min-height: 48px;
 }
+
 button:active { background: #0b4b80; }
+
+button:disabled {
+  background: #555;
+}
+
 .grid {
   display: table;
   width: 100%;
   table-layout: fixed;
-  border-spacing: 6px;
-  margin: 0 -6px;
+  border-spacing: 5px;
+  margin: 0 -5px;
 }
+
 .grid button {
   display: table-cell;
-  height: 82px;
+  height: 65px;
   background: #263d5b;
   border: 1px solid #49617d;
 }
+
 #chat {
   min-height: 120px;
-  max-height: 300px;
+  max-height: 350px;
   overflow-y: auto;
   padding: 10px;
   background: #101827;
   border-radius: 8px;
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  line-height: 1.6;
+  line-height: 1.7;
 }
-.small { font-size: 12px; color: #9db4ce; }
+
 .answer { color: #8de5bd; }
 .user { color: #75caff; }
+
+#weatherResult {
+  padding: 10px;
+  margin-top: 8px;
+  background: #101827;
+  border-radius: 8px;
+  white-space: pre-wrap;
+  line-height: 1.7;
+  color: #8de5bd;
+}
+
+.section-title {
+  color: #65d5ff;
+  margin-top: 12px;
+  font-size: 14px;
+}
 </style>
 </head>
 
 <body>
 
 <div class="header">
-  <h1>ME302C AI 操作中心</h1>
+  <h1>ME302C AI 操作中心 V2.0</h1>
   <div class="clock" id="clock">載入時間中...</div>
-  <div class="status">ASUS ME302C｜Gemini AI｜HTTPS</div>
+  <div class="status">
+    ASUS ME302C｜Gemini AI｜HTTPS｜V2.0
+  </div>
 </div>
+
+
+<!-- 連線設定 -->
 
 <div class="panel">
   <h2>連線設定</h2>
+
   <input id="worker" type="text"
-    placeholder="輸入 Cloudflare Worker 網址">
+    placeholder="Cloudflare Worker 網址">
+
   <input id="password" type="password"
-    placeholder="輸入 APP_PASSWORD">
+    placeholder="APP_PASSWORD">
+
   <div class="small">
-    密碼只保留在目前網頁記憶體中，重新載入後需要重新輸入。
+    密碼只保留在目前網頁記憶體中。
+    重新載入後需要重新輸入。
   </div>
 </div>
 
+
+<!-- AI 對話 -->
+
 <div class="panel">
-  <h2>AI 對話</h2>
-  <div id="chat">歡迎使用 Gemini AI 操作中心。
-請先設定 Worker 網址及密碼。</div>
+  <h2>AI 智慧對話</h2>
+
+  <div id="chat">
+歡迎使用 ME302C AI 操作中心 V2.0。
+請先設定 Worker 網址及密碼。
+  </div>
+
   <textarea id="message" rows="3"
-    placeholder="請輸入你想詢問 AI 的問題..."></textarea>
-  <button id="send" onclick="sendMessage()">傳送訊息給 Gemini</button>
-<button onclick="speakLast()">播放最近一次 AI 回答</button>
-<button onclick="stopSpeech()">停止語音</button>
-<button onclick="clearChat()">清除對話畫面</button>
+    placeholder="輸入問題，或使用下方麥克風語音輸入..."></textarea>
+
+  <button id="send" onclick="sendMessage()">
+    傳送訊息給 Gemini
+  </button>
+
+  <button id="voiceButton" onclick="startVoiceInput()">
+    🎤 麥克風語音輸入
+  </button>
+
+  <button onclick="speakLast()">
+    🔊 播放最近一次 AI 回答
+  </button>
+
+  <button onclick="stopSpeech()">
+    ⏹ 停止語音
+  </button>
+
+  <button onclick="clearChat()">
+    清除對話畫面
+  </button>
+
+  <div class="small" id="voiceStatus">
+    語音辨識尚未啟動。
+  </div>
 </div>
 
+
+<!-- 快捷指令 -->
+
 <div class="panel">
-  <h2>功能區</h2>
-  <div class="grid">
-    <button onclick="showInfo('AI 對話')">AI 對話</button>
-    <button onclick="showInfo('語音功能')">語音功能</button>
+  <h2>AI 快捷指令</h2>
+
+  <div class="small">
+    點選按鈕後，問題會自動放入對話輸入框，
+    你可以修改後再傳送。
   </div>
+
   <div class="grid">
-    <button onclick="showInfo('工具中心')">工具中心</button>
-    <button onclick="showInfo('天氣資訊')">天氣資訊</button>
+    <button onclick="setPrompt('請介紹你自己，以及你可以協助我完成哪些工作。')">
+      AI 助理
+    </button>
+
+    <button onclick="setPrompt('請用繁體中文整理今天值得注意的新聞。')">
+      今日資訊
+    </button>
   </div>
-  <div class="small" id="info">
-    其他功能將於後續階段逐步加入。
+
+  <div class="grid">
+    <button onclick="setPrompt('請幫我整理一份今日工作待辦清單。')">
+      工作整理
+    </button>
+
+    <button onclick="setPrompt('請幫我分析這個問題，並提供逐步操作方法。')">
+      問題分析
+    </button>
+  </div>
+
+  <div class="grid">
+    <button onclick="setPrompt('請幫我計算以下數值並列出計算過程：')">
+      數值計算
+    </button>
+
+    <button onclick="setPrompt('請將以下內容翻譯成繁體中文：')">
+      中文翻譯
+    </button>
+  </div>
+</div>
+
+
+<!-- 天氣查詢 -->
+
+<div class="panel">
+  <h2>天氣資訊</h2>
+
+  <div class="small">
+    輸入城市名稱，即可查詢目前天氣。
+    不需要另外申請 API Key。
+  </div>
+
+  <input id="weatherCity" type="text"
+    placeholder="輸入城市，例如 Taipei、Kaohsiung">
+
+  <button onclick="getWeather()">
+    查詢目前天氣
+  </button>
+
+  <div id="weatherResult">
+    尚未查詢天氣。
+  </div>
+</div>
+
+
+<!-- 系統資訊 -->
+
+<div class="panel">
+  <h2>系統狀態</h2>
+
+  <div id="info" class="small">
+    V2.0 已載入。
   </div>
 </div>
 
 
 <script>
-/* =====================================
-   ME302C AI 操作中心
-   JavaScript V2.0
+
+/* =================================
+   ME302C AI 操作中心 V2.0
    Android 4.3 / Chrome 70
-   ===================================== */
+   ================================= */
 
 var lastAnswer = "";
 var speechObject = null;
-var isSpeaking = false;
+var recognition = null;
+var voiceActive = false;
+
 
 /* ---------- 時鐘 ---------- */
 
@@ -161,7 +299,7 @@ updateClock();
 setInterval(updateClock, 1000);
 
 
-/* ---------- 對話訊息顯示 ---------- */
+/* ---------- 對話顯示 ---------- */
 
 function addMessage(text, className) {
   var chat = document.getElementById("chat");
@@ -178,19 +316,27 @@ function addMessage(text, className) {
 }
 
 
-/* ---------- 停止語音 ---------- */
+/* ---------- 快捷指令 ---------- */
+
+function setPrompt(text) {
+  document.getElementById("message").value = text;
+  document.getElementById("message").focus();
+}
+
+
+/* ---------- 停止語音播放 ---------- */
 
 function stopSpeech() {
+
   if (window.speechSynthesis) {
     window.speechSynthesis.cancel();
   }
 
-  isSpeaking = false;
   speechObject = null;
 }
 
 
-/* ---------- 播放中文語音 ---------- */
+/* ---------- 中文語音播放 ---------- */
 
 function speakLast() {
 
@@ -208,51 +354,114 @@ function speakLast() {
 
   try {
 
-    /* 停止前一次播放 */
     stopSpeech();
 
-    var text = lastAnswer;
-
     speechObject =
-      new SpeechSynthesisUtterance(text);
+      new SpeechSynthesisUtterance(lastAnswer);
 
-    /* 設定繁體中文 */
     speechObject.lang = "zh-TW";
-
-    /* 語速 */
     speechObject.rate = 1.0;
-
-    /* 音調 */
     speechObject.pitch = 1.0;
-
-    /* 音量 */
     speechObject.volume = 1.0;
 
-    speechObject.onstart = function() {
-      isSpeaking = true;
-    };
-
-    speechObject.onend = function() {
-      isSpeaking = false;
-      speechObject = null;
-    };
-
-    speechObject.onerror = function() {
-      isSpeaking = false;
-      speechObject = null;
-    };
-
-    /* 開始播放 */
-    window.speechSynthesis.speak(
-      speechObject
-    );
+    window.speechSynthesis.speak(speechObject);
 
   } catch(e) {
 
-    isSpeaking = false;
-    speechObject = null;
+    alert("語音播放失敗。");
 
-    alert("語音播放失敗，請再試一次。");
+  }
+}
+
+
+/* ---------- 麥克風語音輸入 ---------- */
+
+function startVoiceInput() {
+
+  var SpeechRecognition =
+    window.SpeechRecognition ||
+    window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+
+    document.getElementById("voiceStatus").innerHTML =
+      "目前 Chrome 版本沒有提供網頁語音辨識功能。";
+
+    alert(
+      "目前瀏覽器不支援語音辨識。\n\n" +
+      "你的平板可以錄音，但錄音不代表瀏覽器可以直接將語音轉成文字。"
+    );
+
+    return;
+  }
+
+  if (voiceActive && recognition) {
+
+    recognition.stop();
+    return;
+
+  }
+
+  try {
+
+    recognition = new SpeechRecognition();
+
+    recognition.lang = "zh-TW";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+
+    recognition.onstart = function() {
+
+      voiceActive = true;
+
+      document.getElementById("voiceButton").innerHTML =
+        "⏹ 停止語音輸入";
+
+      document.getElementById("voiceStatus").innerHTML =
+        "正在聆聽，請開始說話……";
+
+    };
+
+    recognition.onresult = function(event) {
+
+      var transcript =
+        event.results[0][0].transcript;
+
+      document.getElementById("message").value =
+        transcript;
+
+      document.getElementById("voiceStatus").innerHTML =
+        "語音辨識完成，請確認文字後按傳送。";
+
+    };
+
+    recognition.onerror = function(event) {
+
+      document.getElementById("voiceStatus").innerHTML =
+        "語音辨識發生問題：" + event.error;
+
+    };
+
+    recognition.onend = function() {
+
+      voiceActive = false;
+
+      document.getElementById("voiceButton").innerHTML =
+        "🎤 麥克風語音輸入";
+
+    };
+
+    recognition.start();
+
+  } catch(e) {
+
+    voiceActive = false;
+
+    document.getElementById("voiceStatus").innerHTML =
+      "無法啟動語音辨識。";
+
+    alert("無法啟動麥克風語音辨識。");
+
   }
 }
 
@@ -277,7 +486,6 @@ function sendMessage() {
   password = password.replace(/^\s+|\s+$/g, "");
   message = message.replace(/^\s+|\s+$/g, "");
 
-  /* 檢查輸入 */
   if (!url || !password || !message) {
     alert("請填寫 Worker 網址、密碼及問題。");
     return;
@@ -293,23 +501,21 @@ function sendMessage() {
     return;
   }
 
-  /* 停止前一次語音 */
   stopSpeech();
 
-  /* 顯示使用者訊息 */
+  if (voiceActive && recognition) {
+    recognition.stop();
+  }
+
   addMessage("你：" + message, "user");
 
   document.getElementById("message").value = "";
 
-  addMessage(
-    "Gemini 正在思考，請稍候……",
-    "small"
-  );
+  addMessage("Gemini 正在思考，請稍候……", "small");
 
   send.disabled = true;
   send.innerHTML = "AI 回答中...";
 
-  /* 建立 POST 請求 */
   var xhr = new XMLHttpRequest();
 
   xhr.open("POST", url, true);
@@ -335,24 +541,19 @@ function sendMessage() {
 
     try {
 
-      var data = JSON.parse(
-        xhr.responseText
-      );
+      var data = JSON.parse(xhr.responseText);
 
       if (xhr.status >= 200 &&
           xhr.status < 300 &&
           data.answer) {
 
-        /* 保存 AI 回答 */
         lastAnswer = data.answer;
 
-        /* 顯示文字回答 */
         addMessage(
           "Gemini：" + data.answer,
           "answer"
         );
 
-        /* 自動朗讀回答 */
         speakLast();
 
       } else {
@@ -370,15 +571,13 @@ function sendMessage() {
     } catch(e) {
 
       addMessage(
-        "伺服器回應無法解析，HTTP：" +
-        xhr.status,
+        "伺服器回應無法解析，HTTP：" + xhr.status,
         "small"
       );
 
     }
   };
 
-  /* 網路連線錯誤 */
   xhr.onerror = function() {
 
     send.disabled = false;
@@ -391,7 +590,20 @@ function sendMessage() {
 
   };
 
-  /* 發送資料 */
+  xhr.ontimeout = function() {
+
+    send.disabled = false;
+    send.innerHTML = "傳送訊息給 Gemini";
+
+    addMessage(
+      "連線逾時，請稍後再試。",
+      "small"
+    );
+
+  };
+
+  xhr.timeout = 45000;
+
   xhr.send(
     JSON.stringify({
       message: message
@@ -406,23 +618,210 @@ function clearChat() {
 
   stopSpeech();
 
+  if (voiceActive && recognition) {
+    recognition.stop();
+  }
+
   document.getElementById("chat").innerHTML = "";
 
   lastAnswer = "";
 }
 
 
-/* ---------- 功能按鈕 ---------- */
+/* ---------- 天氣查詢 ---------- */
 
-function showInfo(name) {
+function getWeather() {
 
-  document.getElementById("info").innerHTML =
-    name + "：此功能將在後續版本加入。";
+  var city =
+    document.getElementById("weatherCity").value;
 
+  city = city.replace(/^\s+|\s+$/g, "");
+
+  if (!city) {
+    alert("請輸入城市名稱。");
+    return;
+  }
+
+  var result =
+    document.getElementById("weatherResult");
+
+  result.innerHTML = "正在查詢城市資料……";
+
+  var geo = new XMLHttpRequest();
+
+  var geoUrl =
+    "https://geocoding-api.open-meteo.com/v1/search" +
+    "?name=" + encodeURIComponent(city) +
+    "&count=1&language=zh&format=json";
+
+  geo.open("GET", geoUrl, true);
+
+  geo.onreadystatechange = function() {
+
+    if (geo.readyState !== 4) {
+      return;
+    }
+
+    if (geo.status !== 200) {
+      result.innerHTML = "城市資料查詢失敗，請檢查網路。";
+      return;
+    }
+
+    try {
+
+      var geoData = JSON.parse(geo.responseText);
+
+      if (!geoData.results ||
+          geoData.results.length === 0) {
+
+        result.innerHTML =
+          "找不到這個城市，請嘗試英文城市名稱。";
+
+        return;
+      }
+
+      var place = geoData.results[0];
+
+      getWeatherData(
+        place.latitude,
+        place.longitude,
+        place.name,
+        place.country || ""
+      );
+
+    } catch(e) {
+
+      result.innerHTML = "城市資料解析失敗。";
+
+    }
+  };
+
+  geo.onerror = function() {
+    result.innerHTML = "無法連接天氣服務。";
+  };
+
+  geo.send(null);
 }
 
 
-/* ---------- JavaScript 初始化完成 ---------- */
+/* ---------- 取得天氣資料 ---------- */
+
+function getWeatherData(lat, lon, city, country) {
+
+  var result =
+    document.getElementById("weatherResult");
+
+  result.innerHTML = "正在取得天氣資料……";
+
+  var xhr = new XMLHttpRequest();
+
+  var weatherUrl =
+    "https://api.open-meteo.com/v1/forecast" +
+    "?latitude=" + encodeURIComponent(lat) +
+    "&longitude=" + encodeURIComponent(lon) +
+    "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m" +
+    "&timezone=auto";
+
+  xhr.open("GET", weatherUrl, true);
+
+  xhr.onreadystatechange = function() {
+
+    if (xhr.readyState !== 4) {
+      return;
+    }
+
+    if (xhr.status !== 200) {
+      result.innerHTML = "天氣資料取得失敗。";
+      return;
+    }
+
+    try {
+
+      var data = JSON.parse(xhr.responseText);
+
+      if (!data.current) {
+        result.innerHTML = "目前沒有天氣資料。";
+        return;
+      }
+
+      var w = data.current;
+
+      var description =
+        getWeatherDescription(w.weather_code);
+
+      result.innerHTML =
+        "地點：" + city + " " + country + "\n" +
+        "天氣：" + description + "\n" +
+        "目前溫度：" + w.temperature_2m + " °C\n" +
+        "體感溫度：" + w.apparent_temperature + " °C\n" +
+        "相對濕度：" + w.relative_humidity_2m + " %\n" +
+        "風速：" + w.wind_speed_10m + " km/h\n" +
+        "資料時間：" + w.time;
+
+    } catch(e) {
+
+      result.innerHTML = "天氣資料解析失敗。";
+
+    }
+  };
+
+  xhr.onerror = function() {
+    result.innerHTML = "無法連接天氣服務。";
+  };
+
+  xhr.send(null);
+}
+
+
+/* ---------- 天氣代碼轉換 ---------- */
+
+function getWeatherDescription(code) {
+
+  if (code === 0) return "晴朗";
+  if (code === 1) return "大致晴朗";
+  if (code === 2) return "局部多雲";
+  if (code === 3) return "陰天";
+
+  if (code === 45 || code === 48) {
+    return "有霧";
+  }
+
+  if (code >= 51 && code <= 57) {
+    return "毛毛雨";
+  }
+
+  if (code >= 61 && code <= 67) {
+    return "下雨";
+  }
+
+  if (code >= 71 && code <= 77) {
+    return "下雪";
+  }
+
+  if (code >= 80 && code <= 82) {
+    return "陣雨";
+  }
+
+  if (code >= 85 && code <= 86) {
+    return "陣雪";
+  }
+
+  if (code === 95) {
+    return "雷雨";
+  }
+
+  if (code === 96 || code === 99) {
+    return "雷雨及冰雹";
+  }
+
+  return "特殊天氣狀況";
+}
+
+
+/* ---------- 初始化 ---------- */
+
+document.getElementById("info").innerHTML =
+  "V2.0 已載入。Gemini、語音及天氣功能已準備就緒。";
 
 </script>
 
