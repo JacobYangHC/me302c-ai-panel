@@ -214,7 +214,19 @@ function stopSpeech() {
   speechObject = null;
 }
 
+function cleanForSpeech(text) {
+  var t = String(text || '');
+  t = t.replace(/```[\s\S]*?```/g, ' ');
+  t = t.replace(/`([^`]*)`/g, '$1');
+  t = t.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1');
+  t = t.replace(/[*#_~>|\\]/g, '');
+  t = t.replace(/^\s*[-+•·]\s+/gm, '');
+  t = t.replace(/\s+/g, ' ');
+  return t.replace(/^\s+|\s+$/g, '');
+}
 function speak(text) {
+  text = cleanForSpeech(text);
+  if (!text) { return false; }
   if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
     alert("目前瀏覽器不支援語音播放。"); return false;
   }
@@ -445,6 +457,15 @@ var liveActive = false;
 var liveReady = false;
 var livePlayTime = 0;
 var liveSources = [];
+var liveQueue = [];        /* 已解碼、等待排程播放的音訊片段 */
+var liveQueuedDur = 0;     /* 佇列中累積秒數（jitter buffer） */
+var liveBufferTimer = null;
+var liveTurnDone = false;
+var liveSilenceCache = {};
+var liveLogPending = [];
+var liveLogTimer = null;
+var liveLastLogWho = '';
+var liveLastLogEl = null;
 
 function liveStatus(msg) {
   var el = document.getElementById('liveStatus');
@@ -453,12 +474,31 @@ function liveStatus(msg) {
 
 function liveLog(who, text) {
   if (!text) { return; }
+  liveLogPending.push({ who: who, text: text });
+  if (!liveLogTimer) {
+    liveLogTimer = setTimeout(liveFlushLog, 500);
+  }
+}
+
+function liveFlushLog() {
+  liveLogTimer = null;
   var box = document.getElementById('liveTranscript');
-  if (!box) { return; }
-  var line = document.createElement('div');
-  line.className = (who === '你') ? 'user' : 'answer';
-  line.appendChild(document.createTextNode(who + '：' + text));
-  box.appendChild(line);
+  if (!box) { liveLogPending = []; return; }
+  var i, item;
+  for (i = 0; i < liveLogPending.length; i++) {
+    item = liveLogPending[i];
+    if (liveLastLogEl && liveLastLogWho === item.who) {
+      liveLastLogEl.appendChild(document.createTextNode(item.text));
+    } else {
+      var line = document.createElement('div');
+      line.className = (item.who === '你') ? 'user' : 'answer';
+      line.appendChild(document.createTextNode(item.who + '：' + item.text));
+      box.appendChild(line);
+      liveLastLogEl = line;
+      liveLastLogWho = item.who;
+    }
+  }
+  liveLogPending = [];
   box.scrollTop = box.scrollHeight;
 }
 
@@ -485,6 +525,21 @@ function liveSendAudio(floatData, inRate) {
   if (!liveWS || liveWS.readyState !== 1 || !liveReady) { return; }
   var ratio = inRate / 16000;
   var outLen = Math.floor(floatData.length / ratio);
+  /* 半雙工：AI 語音播放中（及播完後 0.3 秒）不送麥克風聲音，改送靜音，
+     避免喇叭聲音被麥克風收回去觸發伺服器誤判打斷、造成回答斷斷續續。 */
+  if (liveCtx && livePlayTime > 0 && liveCtx.currentTime < livePlayTime + 0.3) {
+    var sil = liveSilenceCache[outLen];
+    if (!sil) {
+      sil = bytesToBase64(new Uint8Array(outLen * 2));
+      liveSilenceCache[outLen] = sil;
+    }
+    try {
+      liveWS.send(JSON.stringify({
+        realtimeInput: { audio: { data: sil, mimeType: 'audio/pcm;rate=16000' } }
+      }));
+    } catch (e) {}
+    return;
+  }
   var bytes = new Uint8Array(outLen * 2);
   var i, j, start, end, sum, count, sample, val;
   for (i = 0; i < outLen; i++) {
@@ -508,6 +563,35 @@ function liveSendAudio(floatData, inRate) {
   } catch (e) {}
 }
 
+function liveScheduleQueue() {
+  /* 把佇列中所有片段無縫接續排程播放 */
+  if (!liveCtx) { liveQueue = []; liveQueuedDur = 0; return; }
+  if (liveBufferTimer) { clearTimeout(liveBufferTimer); liveBufferTimer = null; }
+  var now = liveCtx.currentTime;
+  if (livePlayTime < now + 0.08) { livePlayTime = now + 0.08; }
+  while (liveQueue.length) {
+    var buffer = liveQueue.shift();
+    var src = liveCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(liveCtx.destination);
+    src.start(livePlayTime);
+    livePlayTime += buffer.duration;
+    liveSources.push(src);
+    (function(s2) {
+      s2.onended = function() {
+        var idx = liveSources.indexOf(s2);
+        if (idx >= 0) { liveSources.splice(idx, 1); }
+        if (liveTurnDone && !liveQueue.length && liveCtx &&
+            liveCtx.currentTime >= livePlayTime - 0.05) {
+          liveTurnDone = false;
+          liveStatus('回答完成，繼續說話即可，或按停止結束。');
+        }
+      };
+    })(src);
+  }
+  liveQueuedDur = 0;
+}
+
 function livePlayPcm(b64) {
   if (!liveCtx) { return; }
   try {
@@ -516,28 +600,43 @@ function livePlayPcm(b64) {
     if (!count) { return; }
     var buffer = liveCtx.createBuffer(1, count, 24000);
     var ch = buffer.getChannelData(0);
-    var i, val;
-    for (i = 0; i < count; i++) {
-      val = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
-      if (val >= 32768) { val -= 65536; }
-      ch[i] = val / 32768;
+    var i;
+    if (bytes.byteOffset % 2 === 0) {
+      var i16 = new Int16Array(bytes.buffer, bytes.byteOffset, count);
+      for (i = 0; i < count; i++) { ch[i] = i16[i] / 32768; }
+    } else {
+      var val;
+      for (i = 0; i < count; i++) {
+        val = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
+        if (val >= 32768) { val -= 65536; }
+        ch[i] = val / 32768;
+      }
     }
-    var src = liveCtx.createBufferSource();
-    src.buffer = buffer;
-    src.connect(liveCtx.destination);
-    var startAt = Math.max(liveCtx.currentTime + 0.05, livePlayTime);
-    src.start(startAt);
-    livePlayTime = startAt + buffer.duration;
-    liveSources.push(src);
-    src.onended = function() {
-      var idx = liveSources.indexOf(src);
-      if (idx >= 0) { liveSources.splice(idx, 1); }
-    };
+    liveQueue.push(buffer);
+    liveQueuedDur += buffer.duration;
+    var now = liveCtx.currentTime;
+    if (livePlayTime > now + 0.15) {
+      /* 正在播放且排程領先足夠：直接無縫接上，不等待 */
+      liveScheduleQueue();
+    } else if (liveQueuedDur >= 0.5) {
+      /* 一輪回答開始或中途斷流後：先累積約 0.5 秒再播，避免播一小段就斷 */
+      liveScheduleQueue();
+    } else if (!liveBufferTimer) {
+      /* 短回答或串流較慢：最多等 0.35 秒就先播已累積的部分 */
+      liveBufferTimer = setTimeout(function() {
+        liveBufferTimer = null;
+        liveScheduleQueue();
+      }, 350);
+    }
   } catch (e) {}
 }
 
 function liveClearPlayback() {
   var i;
+  if (liveBufferTimer) { clearTimeout(liveBufferTimer); liveBufferTimer = null; }
+  liveQueue = [];
+  liveQueuedDur = 0;
+  liveTurnDone = false;
   for (i = 0; i < liveSources.length; i++) {
     try { liveSources[i].stop(); } catch (e) {}
   }
@@ -550,7 +649,7 @@ function liveHandleMessage(text) {
   try { data = JSON.parse(text); } catch (e) { return; }
   if (data.setupComplete) {
     liveReady = true;
-    liveStatus('已連線，請直接說話，Gemini 會用語音回答。說完停頓一下即可，不用按傳送。');
+    liveStatus('已連線，請直接說話，Gemini 會用語音回答。說完停頓一下即可，不用按傳送。回答播放時麥克風會暫停避免回音，播完自動恢復聆聽。');
     return;
   }
   if (data.error) {
@@ -584,7 +683,14 @@ function liveHandleMessage(text) {
     }
   }
   if (sc.turnComplete) {
-    liveStatus('回答完成，繼續說話即可，或按停止結束。');
+    liveTurnDone = true;
+    liveScheduleQueue();
+    if (!liveCtx || liveCtx.currentTime >= livePlayTime - 0.05) {
+      liveTurnDone = false;
+      liveStatus('回答完成，繼續說話即可，或按停止結束。');
+    } else {
+      liveStatus('Gemini 回答播放中……（播放時麥克風暫停，避免回音；想打斷請按停止）');
+    }
   }
 }
 
@@ -626,12 +732,15 @@ function startLive() {
     liveCtx = new AC();
     if (liveCtx.resume) { try { liveCtx.resume(); } catch (e) {} }
     liveSource = liveCtx.createMediaStreamSource(stream);
-    liveProcessor = liveCtx.createScriptProcessor(4096, 1, 1);
+    liveProcessor = liveCtx.createScriptProcessor(8192, 1, 1);
     liveProcessor.onaudioprocess = function(ev) {
       liveSendAudio(ev.inputBuffer.getChannelData(0), liveCtx.sampleRate);
     };
     liveSource.connect(liveProcessor);
-    liveProcessor.connect(liveCtx.destination);
+    var muteGain = liveCtx.createGain();
+    muteGain.gain.value = 0;
+    liveProcessor.connect(muteGain);
+    muteGain.connect(liveCtx.destination);
 
     var wsUrl = url.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:').replace(/\/+$/, '') + '/live';
     liveStatus('麥克風已開啟，正在連線 Gemini 語音服務……');
@@ -684,6 +793,10 @@ function stopLive(msg) {
   liveActive = false;
   liveReady = false;
   liveClearPlayback();
+  if (liveLogTimer) { clearTimeout(liveLogTimer); liveLogTimer = null; }
+  liveFlushLog();
+  liveLastLogWho = '';
+  liveLastLogEl = null;
   if (liveWS) {
     var ws = liveWS; liveWS = null;
     ws.onclose = null; ws.onerror = null; ws.onmessage = null;
@@ -872,8 +985,8 @@ function sendDictation(blob, mimeType) {
           var box = document.getElementById('message');
           var existing = box.value.replace(/^\s+|\s+$/g, '');
           box.value = existing ? (existing + ' ' + data.transcript) : data.transcript;
-          dictStatus('✅ 辨識完成，文字已放入輸入框。確認或修改後，按「傳送訊息給 Gemini」。');
-          try { box.focus(); } catch (e) {}
+          dictStatus('✅ 辨識完成，正在直接傳送給 Gemini……');
+          sendMessage();
         } else if (xhr.status === 429) {
           dictStatus('Gemini 免費額度可能已用完（HTTP 429），請稍後再試，不會產生費用；也可改用打字。');
         } else {
