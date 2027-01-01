@@ -87,13 +87,14 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
   <h2>🗣 直接語音對話（Gemini Live）</h2>
   <p class="muted">不用先轉成文字：按開始後直接說話，Gemini 直接用語音回答，可以連續對話、也可以出聲打斷。建議音量不要開太大，避免喇叭聲音被麥克風收回去造成回音。使用免費額度，額度用完會停止並顯示訊息，不會產生費用。</p>
   <button id="liveButton" onclick="toggleLive()">🎙 開始直接語音對話</button>
-  <div id="liveStatus" class="muted">尚未開始。開始前請先在上方輸入密碼（輸入一次後會記住），或按輸入框旁的「🎙 語音輸入」。</div>
+  <div id="liveStatus" class="muted">尚未開始。開始前請先在上方輸入密碼（輸入一次後會記住），輸入框旁的「🎙 語音輸入」是另一種功能：說話轉成文字放進輸入框，確認後再按傳送。</div>
   <label class="muted">對話文字紀錄（僅顯示，語音是直接對話）</label>
   <div id="liveTranscript" class="output"></div>
  </div>
  <div id="chatBox" class="output"><div class="sysmsg">歡迎使用 ME302C AI 控制中心。請先輸入密碼，然後在下方輸入問題。</div></div>
- <textarea id="message" placeholder="在這裡輸入想詢問 AI 的內容…"></textarea>
- <div class="sendrow"><button id="liveButton2" onclick="toggleLive()">🎙 語音輸入</button><button id="send" onclick="sendMessage()">傳送訊息給 Gemini</button></div>
+ <textarea id="message" placeholder="點這裡用語音輸入轉成文字，或直接打字輸入想詢問 AI 的內容…"></textarea>
+ <div class="sendrow"><button id="liveButton2" onclick="toggleDictation()">🎙 語音輸入</button><button id="send" onclick="sendMessage()">傳送訊息給 Gemini</button></div>
+ <div id="dictStatus" class="muted">語音輸入：點輸入框（空白時）或按「🎙 語音輸入」開始說話，再按一次停止，文字會放入輸入框，確認後按傳送。</div>
  <div class="row"><button onclick="speakLast()">🔊 播放最近一次回答</button><button onclick="stopSpeech()">⏹ 停止語音</button><button onclick="clearChat()">清除對話</button></div>
 </section>
 
@@ -134,7 +135,7 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
  <div class="output" id="systemInfo"></div>
  <p class="muted">連線設定在「AI 對話」面板上方：Worker 網址已預先填好，密碼只保留在目前網頁記憶體。本面板以 ES5 JavaScript 與舊版相容 CSS 撰寫，配合 Android 4.3 / Chrome 70；Gemini 使用免費方案，額度用完時會停止呼叫並顯示訊息，不會產生費用。</p>
 </section>
-<footer>ME302C AI TOUCH PANEL · V3.2（AI 對話整合直接語音對話）</footer>
+<footer>ME302C AI TOUCH PANEL · V3.3（語音輸入轉文字＋直接語音對話）</footer>
 </div>
 <script>
 /* ME302C AI 控制中心 V3.1 — V1 視覺 + V3 功能，Android 4.3 / Chrome 70 / ES5 */
@@ -464,8 +465,6 @@ function liveLog(who, text) {
 function liveSetButton() {
   var b = document.getElementById('liveButton');
   if (b) { b.innerHTML = liveActive ? '⏹ 停止直接語音對話' : '🎙 開始直接語音對話'; }
-  var b2 = document.getElementById('liveButton2');
-  if (b2) { b2.innerHTML = liveActive ? '⏹ 停止語音' : '🎙 語音輸入'; }
 }
 
 function bytesToBase64(bytes) {
@@ -595,6 +594,7 @@ function toggleLive() {
 }
 
 function startLive() {
+  if (dictActive || dictBusy) { liveStatus('語音輸入進行中，請先停止錄音／等辨識完成，再開始直接語音對話。'); return; }
   var url = document.getElementById('worker').value.replace(/^\s+|\s+$/g, '');
   var password = document.getElementById('password').value.replace(/^\s+|\s+$/g, '');
   if (!url) { alert('請先在 AI 對話面板填寫 Worker 網址。'); showPanel('chat'); return; }
@@ -701,6 +701,211 @@ function stopLive(msg) {
   liveSetButton();
   if (msg) { liveStatus(msg); }
 }
+
+/* ===== 語音輸入轉文字（錄音 -> Worker -> Gemini 轉錄 -> 放入輸入框，不自動送出） ===== */
+var dictRecorder = null;
+var dictStream = null;
+var dictChunks = [];
+var dictActive = false;
+var dictBusy = false;
+var dictTimer = null;
+var dictMime = '';
+
+function dictStatus(msg) {
+  var el = document.getElementById('dictStatus');
+  if (el) { el.innerHTML = ''; el.appendChild(document.createTextNode(msg)); }
+}
+
+function dictSetButton() {
+  var b = document.getElementById('liveButton2');
+  if (!b) { return; }
+  if (dictActive) { b.innerHTML = '⏹ 停止錄音'; }
+  else if (dictBusy) { b.innerHTML = '辨識中…'; }
+  else { b.innerHTML = '🎙 語音輸入'; }
+  b.disabled = dictBusy;
+}
+
+function toggleDictation() {
+  if (dictBusy) { return; }
+  if (dictActive) { stopDictation(); }
+  else { startDictation(); }
+}
+
+function pickDictMime() {
+  var candidates = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg'];
+  var i;
+  if (window.MediaRecorder && MediaRecorder.isTypeSupported) {
+    for (i = 0; i < candidates.length; i++) {
+      try { if (MediaRecorder.isTypeSupported(candidates[i])) { return candidates[i]; } } catch (e) {}
+    }
+  }
+  return '';
+}
+
+function startDictation() {
+  if (dictActive || dictBusy) { return; }
+  if (liveActive) { dictStatus('直接語音對話進行中，請先停止它，再使用語音輸入轉文字。'); return; }
+  var url = document.getElementById('worker').value.replace(/^\s+|\s+$/g, '');
+  var password = document.getElementById('password').value.replace(/^\s+|\s+$/g, '');
+  if (!url) { alert('請先在 AI 對話面板填寫 Worker 網址。'); return; }
+  if (!password) { alert('請先在 AI 對話面板輸入密碼（輸入一次後會記住）。'); return; }
+  if (!window.MediaRecorder) { dictStatus('此瀏覽器不支援錄音（MediaRecorder），請改用打字或直接語音對話。'); return; }
+  var gum = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    ? function(c, ok, err) { navigator.mediaDevices.getUserMedia(c).then(ok, err); }
+    : (navigator.getUserMedia || navigator.webkitGetUserMedia)
+      ? function(c, ok, err) { (navigator.getUserMedia || navigator.webkitGetUserMedia).call(navigator, c, ok, err); }
+      : null;
+  if (!gum) { dictStatus('此瀏覽器不支援麥克風擷取，請改用打字。'); return; }
+
+  stopSpeech();
+  dictActive = true;
+  dictSetButton();
+  dictStatus('正在開啟麥克風，請允許麥克風權限……');
+
+  gum({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } },
+  function(stream) {
+    if (!dictActive) {
+      var t = stream.getTracks ? stream.getTracks() : [];
+      for (var i = 0; i < t.length; i++) { try { t[i].stop(); } catch (e) {} }
+      return;
+    }
+    dictStream = stream;
+    dictChunks = [];
+    dictMime = pickDictMime();
+    try {
+      dictRecorder = dictMime ? new MediaRecorder(stream, { mimeType: dictMime }) : new MediaRecorder(stream);
+    } catch (e) {
+      try { dictRecorder = new MediaRecorder(stream); dictMime = ''; }
+      catch (e2) {
+        dictStatus('無法啟動錄音：' + (e2 && e2.message ? e2.message : '裝置不支援') + '。請改用打字。');
+        cleanupDictation();
+        return;
+      }
+    }
+    if (!dictMime && dictRecorder.mimeType) { dictMime = dictRecorder.mimeType; }
+    dictRecorder.ondataavailable = function(ev) {
+      if (ev.data && ev.data.size > 0) { dictChunks.push(ev.data); }
+    };
+    dictRecorder.onstop = function() {
+      var type = (dictMime || 'audio/webm').split(';')[0];
+      var blob = null;
+      try { blob = new Blob(dictChunks, { type: type }); } catch (e) {}
+      cleanupDictation();
+      if (!blob || blob.size < 1000) {
+        dictStatus('錄音太短或沒有聲音，請再按「🎙 語音輸入」重說一次。');
+        return;
+      }
+      sendDictation(blob, type);
+    };
+    try { dictRecorder.start(); }
+    catch (e) {
+      dictStatus('無法啟動錄音，請改用打字。');
+      cleanupDictation();
+      return;
+    }
+    dictStatus('🔴 錄音中，請說話……說完按「⏹ 停止錄音」（最長 30 秒自動停止）。');
+    dictTimer = setTimeout(function() {
+      if (dictActive) { dictStatus('已達 30 秒，自動停止錄音，準備辨識……'); stopDictation(); }
+    }, 30000);
+  },
+  function(err) {
+    dictStatus('無法開啟麥克風：' + (err && err.name ? err.name : '權限被拒或裝置不支援') +
+      '。請確認已允許麥克風權限，或改用打字。');
+    cleanupDictation();
+  });
+}
+
+function stopDictation() {
+  if (!dictActive) { return; }
+  if (dictTimer) { clearTimeout(dictTimer); dictTimer = null; }
+  if (dictRecorder && dictRecorder.state !== 'inactive') {
+    dictStatus('停止錄音，準備辨識……');
+    try { dictRecorder.stop(); return; } catch (e) {}
+  }
+  cleanupDictation();
+}
+
+function cleanupDictation() {
+  dictActive = false;
+  if (dictTimer) { clearTimeout(dictTimer); dictTimer = null; }
+  if (dictStream) {
+    var tracks = dictStream.getTracks ? dictStream.getTracks() : [];
+    for (var i = 0; i < tracks.length; i++) { try { tracks[i].stop(); } catch (e) {} }
+    dictStream = null;
+  }
+  dictRecorder = null;
+  dictChunks = [];
+  dictSetButton();
+}
+
+function sendDictation(blob, mimeType) {
+  var url = document.getElementById('worker').value.replace(/^\s+|\s+$/g, '');
+  var password = document.getElementById('password').value.replace(/^\s+|\s+$/g, '');
+  dictBusy = true;
+  dictSetButton();
+  dictStatus('辨識中，請稍候……');
+  var reader = new FileReader();
+  reader.onerror = function() {
+    dictBusy = false; dictSetButton();
+    dictStatus('讀取錄音失敗，請再試一次或改用打字。');
+  };
+  reader.onload = function() {
+    var dataUrl = String(reader.result || '');
+    var comma = dataUrl.indexOf(',');
+    var base64 = comma >= 0 ? dataUrl.substring(comma + 1) : '';
+    if (!base64) {
+      dictBusy = false; dictSetButton();
+      dictStatus('錄音資料為空，請再試一次。');
+      return;
+    }
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', url, true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('X-App-Password', password);
+    saveLogin();
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState !== 4) { return; }
+      dictBusy = false; dictSetButton();
+      try {
+        var data = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300 && data.transcript) {
+          var box = document.getElementById('message');
+          var existing = box.value.replace(/^\s+|\s+$/g, '');
+          box.value = existing ? (existing + ' ' + data.transcript) : data.transcript;
+          dictStatus('✅ 辨識完成，文字已放入輸入框。確認或修改後，按「傳送訊息給 Gemini」。');
+          try { box.focus(); } catch (e) {}
+        } else if (xhr.status === 429) {
+          dictStatus('Gemini 免費額度可能已用完（HTTP 429），請稍後再試，不會產生費用；也可改用打字。');
+        } else {
+          dictStatus('語音辨識失敗：' + (data.detail || data.error || ('HTTP ' + xhr.status)) + '。可再試一次或改用打字。');
+        }
+      } catch (e) {
+        dictStatus('語音辨識回應無法解析（HTTP ' + xhr.status + '），請再試一次或改用打字。');
+      }
+    };
+    xhr.onerror = function() {
+      dictBusy = false; dictSetButton();
+      dictStatus('網路連線失敗，無法辨識。請檢查網路，或改用打字。');
+    };
+    xhr.ontimeout = function() {
+      dictBusy = false; dictSetButton();
+      dictStatus('辨識逾時，請再試一次或改用打字。');
+    };
+    xhr.timeout = 60000;
+    xhr.send(JSON.stringify({ audio: base64, mimeType: mimeType }));
+  };
+  reader.readAsDataURL(blob);
+}
+
+/* 點空白輸入框直接開始語音輸入；已有文字時正常編輯，不搶鍵盤 */
+document.getElementById('message').addEventListener('click', function() {
+  var box = document.getElementById('message');
+  if (dictActive || dictBusy || liveActive) { return; }
+  if (box.value.replace(/^\s+|\s+$/g, '') === '') {
+    try { box.blur(); } catch (e) {}
+    startDictation();
+  }
+});
 
 </script>
 </body>
