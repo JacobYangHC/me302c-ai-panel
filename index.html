@@ -11,14 +11,18 @@ html,body{margin:0;min-height:100%;background:#06101d;color:#eaf4ff;font-family:
 body{padding:12px;background:radial-gradient(ellipse at top,#102b49 0,#071522 48%,#040a12 100%)}
 .wrap{max-width:1050px;margin:0 auto}
 header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 4px 16px;border-bottom:1px solid #183b5c}
-.brand{font-size:23px;font-weight:bold;letter-spacing:1px;color:#e8f6ff}
+.brand{font-size:23px;font-weight:bold;letter-spacing:1px;color:#e8f6ff;line-height:1.3;white-space:nowrap}
 .sub{font-size:12px;color:#86a9c8;margin-top:5px}
-.clock{text-align:right;color:#8edcff;font-size:14px;white-space:nowrap}
-#time{font-size:26px;font-weight:bold;letter-spacing:1px;color:#fff}
+.clock{flex:1;text-align:center;color:#8edcff;white-space:nowrap}
+.dtrow{display:flex;align-items:center;justify-content:center;gap:18px;min-height:96px}
+#date{font-size:34px;font-weight:bold;color:#bfe9ff;line-height:1.25;text-align:center;min-width:210px}
+#date .weekday{display:block;font-size:30px;color:#8edcff;margin-top:2px}
+#headWeather{font-size:17px;color:#8de5bd;margin-top:4px;white-space:normal;line-height:1.4;min-height:24px}
+#time{font-size:72px;font-weight:bold;letter-spacing:2px;color:#fff;line-height:1.05;text-align:left;min-width:330px;font-variant-numeric:tabular-nums}
 .hero{margin:16px 0;padding:17px;border:1px solid #1d527c;border-radius:14px;background:linear-gradient(120deg,rgba(13,52,83,.85),rgba(8,24,42,.88));box-shadow:0 0 22px rgba(0,150,255,.08)}
 .hero h1{font-size:22px;margin:0 0 6px;color:#9be2ff}
 .hero p{margin:0;color:#b7cde0;font-size:14px;line-height:1.5}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid{margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .tile{min-height:135px;border:1px solid #205078;border-radius:14px;background:linear-gradient(145deg,#102b45,#091827);color:#eaf6ff;text-align:center;padding:16px 8px;box-shadow:inset 0 1px rgba(255,255,255,.04);cursor:pointer}
 .tile:active{background:#17436a;transform:scale(.985)}
 .ico{font-size:34px;display:block;margin-bottom:10px}
@@ -48,18 +52,19 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
 .shortcut{display:block;width:100%;text-align:left;margin:5px 0;min-height:52px}
 #weatherResult{line-height:1.8;color:#8de5bd}
 .bigbtn{width:100%;min-height:52px}
+#liveButton{width:100%;font-size:20px;font-weight:bold;background:#0d5fa8;border-color:#4fc3ff;min-height:64px}
+#liveTranscript{min-height:90px;max-height:260px;overflow-y:auto;line-height:1.7;font-size:16px}
+#liveTranscript .answer{color:#8de5bd;margin-bottom:8px}
+#liveTranscript .user{color:#75caff;margin-bottom:8px}
+.livebox{border:1px solid #3186ba;border-radius:12px;padding:14px;margin-bottom:16px;background:#0a2138;box-shadow:0 0 18px rgba(0,150,255,.15)}
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
  <div><div class="brand">◈ ME302C AI 控制中心</div><div class="sub">INDEPENDENT AI TOUCH PANEL · Wi-Fi · GEMINI</div></div>
- <div class="clock"><div id="date">載入日期…</div><div id="time">--:--:--</div></div>
+ <div class="clock"><div class="dtrow"><div id="date">載入日期…</div><div id="time">--:--:--</div></div><div id="headWeather">天氣載入中…</div></div>
 </header>
-<section class="hero">
- <h1>你好，今天想使用什麼功能？</h1>
- <p>獨立平板操作介面｜不需要連接家中電腦｜雲端 Gemini AI<br>選擇下方功能開始使用。</p>
-</section>
 <section class="grid">
  <button class="tile" onclick="showPanel('voice')"><span class="ico">🎙</span><strong>語音中心</strong><small>語音辨識與朗讀</small></button>
  <button class="tile" onclick="showPanel('chat')"><span class="ico">💬</span><strong>AI 對話</strong><small>Gemini 雲端 AI</small></button>
@@ -71,7 +76,15 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
 
 <section id="voice" class="panel">
  <h2>🎙 語音中心</h2>
- <p class="muted">Chrome 70 是否能使用語音辨識，取決於瀏覽器與服務端支援。辨識結果會放入 AI 對話輸入框，確認後再傳送。中文朗讀已確認可用。</p>
+ <div class="livebox">
+  <h2>🗣 直接語音對話（Gemini Live）</h2>
+  <p class="muted">不用先轉成文字：按開始後直接說話，Gemini 直接用語音回答，可以連續對話、也可以出聲打斷。建議音量不要開太大，避免喇叭聲音被麥克風收回去造成回音。使用免費額度，額度用完會停止並顯示訊息，不會產生費用。</p>
+  <button id="liveButton" onclick="toggleLive()">🎙 開始直接語音對話</button>
+  <div id="liveStatus" class="muted">尚未開始。開始前請先在 AI 對話面板輸入密碼（輸入一次後會記住）。</div>
+  <label class="muted">對話文字紀錄（僅顯示，語音是直接對話）</label>
+  <div id="liveTranscript" class="output"></div>
+ </div>
+ <p class="muted">以下為舊版語音辨識（先轉文字再傳送）與朗讀測試，保留備用。Chrome 70 是否能使用語音辨識，取決於瀏覽器與服務端支援。</p>
  <div class="row"><button id="voiceButton" onclick="startVoiceInput()">開始中文語音辨識</button><button onclick="stopRecognition()">停止辨識</button></div>
  <label class="muted">辨識結果</label><div id="heard" class="output">尚未開始</div>
  <label class="muted">文字轉語音測試</label><textarea id="speakText">你好，這是 ASUS ME302C AI 操作面板的語音測試。</textarea>
@@ -140,7 +153,7 @@ var voiceActive = false;
 function tick(){
  var d=new Date(),pad=function(n){return n<10?'0'+n:n;};
  var week=['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
- var ds=d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+week[d.getDay()];
+ var ds=d.getFullYear()+'/'+pad(d.getMonth()+1)+'/'+pad(d.getDate())+'<span class="weekday">'+week[d.getDay()]+'</span>';
  var ts=pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
  document.getElementById('date').innerHTML=ds;
  document.getElementById('time').innerHTML=ts;
@@ -152,7 +165,6 @@ function showPanel(id){
  var panels=document.getElementsByClassName('panel'),i;
  for(i=0;i<panels.length;i++){panels[i].className='panel';}
  var p=document.getElementById(id);if(p){p.className='panel show';}
- try{p.scrollIntoView(true);}catch(e){}
 }
 
 function addMessage(text, className) {
@@ -172,6 +184,35 @@ function forgetLogin(){try{localStorage.removeItem('me302c_worker');localStorage
 document.getElementById('worker').onchange=saveLogin;
 document.getElementById('password').onchange=saveLogin;
 loadLogin();
+function pm25Text(v){if(v===null||v===undefined||isNaN(v)){return 'PM2.5 --';}var q=v<=15?'良好':(v<=35?'普通':(v<=54?'敏感族群不健康':(v<=150?'不健康':'非常不健康')));return 'PM2.5 '+Math.round(v)+' µg/m³（'+q+'）';}
+function updateHeadWeather(lat,lon,city,w){
+ var el=document.getElementById('headWeather');
+ el.innerHTML=city+'｜'+w.temperature_2m+'°C｜體感 '+w.apparent_temperature+'°C｜PM2.5 載入中…';
+ var xhr=new XMLHttpRequest();
+ xhr.open('GET','https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+encodeURIComponent(lat)+'&longitude='+encodeURIComponent(lon)+'&current=pm2_5&timezone=auto',true);
+ xhr.onreadystatechange=function(){if(xhr.readyState!==4){return;}
+  var pm=null;try{var d=JSON.parse(xhr.responseText);if(d.current){pm=d.current.pm2_5;}}catch(e){}
+  el.innerHTML=city+'｜'+w.temperature_2m+'°C｜體感 '+w.apparent_temperature+'°C｜'+pm25Text(pm);};
+ xhr.onerror=function(){el.innerHTML=city+'｜'+w.temperature_2m+'°C｜體感 '+w.apparent_temperature+'°C｜PM2.5 --';};
+ xhr.send(null);
+}
+function loadHeadWeather(){
+ var city='Taipei';try{city=localStorage.getItem('me302c_city')||'Taipei';}catch(e){}
+ document.getElementById('weatherCity').value=city;
+ var geo=new XMLHttpRequest();
+ geo.open('GET','https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=zh&format=json',true);
+ geo.onreadystatechange=function(){if(geo.readyState!==4||geo.status!==200){return;}
+  try{var g=JSON.parse(geo.responseText);if(!g.results||!g.results.length){return;}
+   var place=g.results[0];
+   var xhr=new XMLHttpRequest();
+   xhr.open('GET','https://api.open-meteo.com/v1/forecast?latitude='+place.latitude+'&longitude='+place.longitude+'&current=temperature_2m,apparent_temperature,weather_code&timezone=auto',true);
+   xhr.onreadystatechange=function(){if(xhr.readyState!==4||xhr.status!==200){return;}
+    try{var d=JSON.parse(xhr.responseText);if(d.current){updateHeadWeather(place.latitude,place.longitude,place.name,d.current);}}catch(e){}};
+   xhr.send(null);
+  }catch(e){}};
+ geo.send(null);
+}
+loadHeadWeather();setInterval(loadHeadWeather,1800000);
 showPanel('chat');
   document.getElementById("message").focus();
 }
@@ -342,6 +383,7 @@ function getWeather() {
   var city = document.getElementById("weatherCity").value;
   city = city.replace(/^\s+|\s+$/g, "");
   if (!city) { alert("請輸入城市名稱。"); return; }
+  try{localStorage.setItem("me302c_city",city);}catch(e){}
   var result = document.getElementById("weatherResult");
   result.innerHTML = "正在查詢城市資料……";
   var geo = new XMLHttpRequest();
@@ -396,6 +438,7 @@ function getWeatherData(lat, lon, city, country) {
         "相對濕度：" + w.relative_humidity_2m + " %\n" +
         "風速：" + w.wind_speed_10m + " km/h\n" +
         "資料時間：" + w.time;
+      updateHeadWeather(lat, lon, city, w);
     } catch(e) {
       result.innerHTML = "天氣資料解析失敗。";
     }
@@ -449,7 +492,276 @@ function forgetLogin(){try{localStorage.removeItem('me302c_worker');localStorage
 document.getElementById('worker').onchange=saveLogin;
 document.getElementById('password').onchange=saveLogin;
 loadLogin();
+function pm25Text(v){if(v===null||v===undefined||isNaN(v)){return 'PM2.5 --';}var q=v<=15?'良好':(v<=35?'普通':(v<=54?'敏感族群不健康':(v<=150?'不健康':'非常不健康')));return 'PM2.5 '+Math.round(v)+' µg/m³（'+q+'）';}
 showPanel('chat');
+
+/* ===== 直接語音對話（Gemini Live，語音進、語音出，不先轉文字） ===== */
+var liveWS = null;
+var liveStream = null;
+var liveCtx = null;
+var liveSource = null;
+var liveProcessor = null;
+var liveActive = false;
+var liveReady = false;
+var livePlayTime = 0;
+var liveSources = [];
+
+function liveStatus(msg) {
+  var el = document.getElementById('liveStatus');
+  if (el) { el.innerHTML = ''; el.appendChild(document.createTextNode(msg)); }
+}
+
+function liveLog(who, text) {
+  if (!text) { return; }
+  var box = document.getElementById('liveTranscript');
+  if (!box) { return; }
+  var line = document.createElement('div');
+  line.className = (who === '你') ? 'user' : 'answer';
+  line.appendChild(document.createTextNode(who + '：' + text));
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function liveSetButton() {
+  var b = document.getElementById('liveButton');
+  if (b) { b.innerHTML = liveActive ? '⏹ 停止直接語音對話' : '🎙 開始直接語音對話'; }
+}
+
+function bytesToBase64(bytes) {
+  var bin = '', i, chunk = 8192;
+  for (i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + chunk, bytes.length)));
+  }
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  var bin = atob(b64), bytes = new Uint8Array(bin.length), i;
+  for (i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+  return bytes;
+}
+
+function liveSendAudio(floatData, inRate) {
+  if (!liveWS || liveWS.readyState !== 1 || !liveReady) { return; }
+  var ratio = inRate / 16000;
+  var outLen = Math.floor(floatData.length / ratio);
+  var bytes = new Uint8Array(outLen * 2);
+  var i, j, start, end, sum, count, sample, val;
+  for (i = 0; i < outLen; i++) {
+    start = Math.floor(i * ratio);
+    end = Math.floor((i + 1) * ratio);
+    if (end <= start) { end = start + 1; }
+    sum = 0; count = 0;
+    for (j = start; j < end && j < floatData.length; j++) { sum += floatData[j]; count++; }
+    sample = count ? (sum / count) : 0;
+    if (sample > 1) { sample = 1; }
+    if (sample < -1) { sample = -1; }
+    val = sample < 0 ? Math.round(sample * 32768) : Math.round(sample * 32767);
+    if (val < 0) { val += 65536; }
+    bytes[i * 2] = val & 255;
+    bytes[i * 2 + 1] = (val >> 8) & 255;
+  }
+  try {
+    liveWS.send(JSON.stringify({
+      realtimeInput: { audio: { data: bytesToBase64(bytes), mimeType: 'audio/pcm;rate=16000' } }
+    }));
+  } catch (e) {}
+}
+
+function livePlayPcm(b64) {
+  if (!liveCtx) { return; }
+  try {
+    var bytes = base64ToBytes(b64);
+    var count = Math.floor(bytes.length / 2);
+    if (!count) { return; }
+    var buffer = liveCtx.createBuffer(1, count, 24000);
+    var ch = buffer.getChannelData(0);
+    var i, val;
+    for (i = 0; i < count; i++) {
+      val = bytes[i * 2] | (bytes[i * 2 + 1] << 8);
+      if (val >= 32768) { val -= 65536; }
+      ch[i] = val / 32768;
+    }
+    var src = liveCtx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(liveCtx.destination);
+    var startAt = Math.max(liveCtx.currentTime + 0.05, livePlayTime);
+    src.start(startAt);
+    livePlayTime = startAt + buffer.duration;
+    liveSources.push(src);
+    src.onended = function() {
+      var idx = liveSources.indexOf(src);
+      if (idx >= 0) { liveSources.splice(idx, 1); }
+    };
+  } catch (e) {}
+}
+
+function liveClearPlayback() {
+  var i;
+  for (i = 0; i < liveSources.length; i++) {
+    try { liveSources[i].stop(); } catch (e) {}
+  }
+  liveSources = [];
+  livePlayTime = 0;
+}
+
+function liveHandleMessage(text) {
+  var data;
+  try { data = JSON.parse(text); } catch (e) { return; }
+  if (data.setupComplete) {
+    liveReady = true;
+    liveStatus('已連線，請直接說話，Gemini 會用語音回答。說完停頓一下即可，不用按傳送。');
+    return;
+  }
+  if (data.error) {
+    var em = (data.error.message || data.error.detail || JSON.stringify(data.error));
+    liveStatus('語音對話發生錯誤：' + em + '。若是免費額度用完，請稍後再試，不會產生費用；文字對話仍可使用。');
+    return;
+  }
+  if (data.goAway) {
+    liveStatus('連線即將結束（單次語音工作階段時間上限）。可再按一次開始重新連線。');
+    return;
+  }
+  var sc = data.serverContent;
+  if (!sc) { return; }
+  if (sc.interrupted) {
+    liveClearPlayback();
+    liveStatus('已打斷回答，正在聆聽你說話……');
+  }
+  if (sc.inputTranscription && sc.inputTranscription.text) {
+    liveLog('你', sc.inputTranscription.text);
+  }
+  if (sc.outputTranscription && sc.outputTranscription.text) {
+    liveLog('Gemini', sc.outputTranscription.text);
+  }
+  if (sc.modelTurn && sc.modelTurn.parts) {
+    var i, part;
+    for (i = 0; i < sc.modelTurn.parts.length; i++) {
+      part = sc.modelTurn.parts[i];
+      if (part.inlineData && part.inlineData.data) {
+        livePlayPcm(part.inlineData.data);
+      }
+    }
+  }
+  if (sc.turnComplete) {
+    liveStatus('回答完成，繼續說話即可，或按停止結束。');
+  }
+}
+
+function toggleLive() {
+  if (liveActive) { stopLive('已停止直接語音對話。'); }
+  else { startLive(); }
+}
+
+function startLive() {
+  var url = document.getElementById('worker').value.replace(/^\s+|\s+$/g, '');
+  var password = document.getElementById('password').value.replace(/^\s+|\s+$/g, '');
+  if (!url) { alert('請先在 AI 對話面板填寫 Worker 網址。'); showPanel('chat'); return; }
+  if (!password) { alert('請先在 AI 對話面板輸入密碼（輸入一次後會記住）。'); showPanel('chat'); return; }
+  if (!window.WebSocket) { liveStatus('此瀏覽器不支援 WebSocket，無法直接語音對話；文字對話仍可使用。'); return; }
+  var gum = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+    ? function(c, ok, err) { navigator.mediaDevices.getUserMedia(c).then(ok, err); }
+    : (navigator.getUserMedia || navigator.webkitGetUserMedia)
+      ? function(c, ok, err) { (navigator.getUserMedia || navigator.webkitGetUserMedia).call(navigator, c, ok, err); }
+      : null;
+  if (!gum) { liveStatus('此瀏覽器不支援麥克風擷取，無法直接語音對話；文字對話仍可使用。'); return; }
+
+  stopSpeech();
+  stopRecognition();
+  liveActive = true;
+  liveReady = false;
+  liveSetButton();
+  liveStatus('正在開啟麥克風，請允許麥克風權限……');
+
+  gum({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } },
+  function(stream) {
+    if (!liveActive) {
+      var t = stream.getTracks ? stream.getTracks() : [];
+      for (var i = 0; i < t.length; i++) { t[i].stop(); }
+      return;
+    }
+    liveStream = stream;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { liveStatus('此瀏覽器不支援 AudioContext，無法直接語音對話。'); stopLive(''); return; }
+    liveCtx = new AC();
+    if (liveCtx.resume) { try { liveCtx.resume(); } catch (e) {} }
+    liveSource = liveCtx.createMediaStreamSource(stream);
+    liveProcessor = liveCtx.createScriptProcessor(4096, 1, 1);
+    liveProcessor.onaudioprocess = function(ev) {
+      liveSendAudio(ev.inputBuffer.getChannelData(0), liveCtx.sampleRate);
+    };
+    liveSource.connect(liveProcessor);
+    liveProcessor.connect(liveCtx.destination);
+
+    var wsUrl = url.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:').replace(/\/+$/, '') + '/live';
+    liveStatus('麥克風已開啟，正在連線 Gemini 語音服務……');
+    try { liveWS = new WebSocket(wsUrl); }
+    catch (e) { liveStatus('無法建立語音連線：' + e.message); stopLive(''); return; }
+    liveWS.binaryType = 'arraybuffer';
+    liveWS.onopen = function() {
+      liveWS.send(JSON.stringify({ type: 'auth', password: password }));
+      liveWS.send(JSON.stringify({
+        setup: {
+          model: 'models/gemini-4-live',
+          generationConfig: { responseModalities: ['AUDIO'] },
+          systemInstruction: { parts: [{ text: '你是一台家庭 AI 操作中心的語音助理。請一律使用繁體中文（台灣用語）直接以語音回答，回答簡潔自然，一次不要太長。' }] },
+          inputAudioTranscription: {},
+          outputAudioTranscription: {}
+        }
+      }));
+      liveStatus('已送出連線設定，等待 Gemini 就緒……');
+    };
+    liveWS.onmessage = function(ev) {
+      if (typeof ev.data === 'string') { liveHandleMessage(ev.data); }
+      else if (ev.data && ev.data.byteLength !== undefined) {
+        try { liveHandleMessage(new TextDecoder('utf-8').decode(new Uint8Array(ev.data))); } catch (e) {}
+      } else if (ev.data && window.FileReader) {
+        var reader = new FileReader();
+        reader.onload = function() { liveHandleMessage(String(reader.result)); };
+        reader.readAsText(ev.data);
+      }
+    };
+    liveWS.onerror = function() {
+      liveStatus('語音連線發生錯誤。可能原因：Worker 尚未更新 /live 功能、網路問題，或免費額度用完。不會產生費用；文字對話仍可使用。');
+    };
+    liveWS.onclose = function(ev) {
+      var wasActive = liveActive;
+      stopLive('');
+      if (wasActive) {
+        liveStatus('語音連線已結束' + (ev && ev.code ? '（代碼 ' + ev.code + '）' : '') +
+          '。若是免費額度或單次工作階段上限，請稍後再按開始；文字對話仍可使用。');
+      }
+    };
+  },
+  function(err) {
+    liveStatus('無法開啟麥克風：' + (err && err.name ? err.name : '權限被拒或裝置不支援') +
+      '。請確認已允許麥克風權限；文字對話仍可使用。');
+    stopLive('');
+  });
+}
+
+function stopLive(msg) {
+  liveActive = false;
+  liveReady = false;
+  liveClearPlayback();
+  if (liveWS) {
+    var ws = liveWS; liveWS = null;
+    ws.onclose = null; ws.onerror = null; ws.onmessage = null;
+    try { ws.close(); } catch (e) {}
+  }
+  if (liveProcessor) { try { liveProcessor.disconnect(); } catch (e) {} liveProcessor = null; }
+  if (liveSource) { try { liveSource.disconnect(); } catch (e) {} liveSource = null; }
+  if (liveStream) {
+    var tracks = liveStream.getTracks ? liveStream.getTracks() : [];
+    for (var i = 0; i < tracks.length; i++) { try { tracks[i].stop(); } catch (e) {} }
+    liveStream = null;
+  }
+  if (liveCtx) { try { liveCtx.close(); } catch (e) {} liveCtx = null; }
+  livePlayTime = 0;
+  liveSetButton();
+  if (msg) { liveStatus(msg); }
+}
+
 </script>
 </body>
 </html>
