@@ -728,7 +728,7 @@ function startLive() {
       var wasActive = liveActive;
       stopLive('');
       if (wasActive) {
-        liveStatus('語音連線已結束' + (ev && ev.code ? '（代碼 ' + ev.code + '）' : '') +
+        liveStatus('語音連線已結束' + (ev && ev.code ? '（代碼 ' + ev.code + (ev.reason ? '：' + ev.reason : '') + '）' : '') +
           '。若是免費額度或單次工作階段上限，請稍後再按開始；文字對話仍可使用。');
       }
     };
