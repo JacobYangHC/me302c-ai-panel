@@ -53,6 +53,10 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
 #weatherResult{line-height:1.8;color:#8de5bd}
 .bigbtn{width:100%;min-height:52px}
 #liveButton{width:100%;font-size:20px;font-weight:bold;background:#0d5fa8;border-color:#4fc3ff;min-height:64px}
+.tile.wide{grid-column:span 2}
+.sendrow{display:flex;gap:8px;align-items:stretch}
+.sendrow #send{flex:2;width:auto}
+#liveButton2{flex:1;font-size:18px;font-weight:bold;background:#0d5fa8;border-color:#4fc3ff;min-height:56px;margin:5px 0}
 #liveTranscript{min-height:90px;max-height:260px;overflow-y:auto;line-height:1.7;font-size:16px}
 #liveTranscript .answer{color:#8de5bd;margin-bottom:8px}
 #liveTranscript .user{color:#75caff;margin-bottom:8px}
@@ -66,30 +70,11 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
  <div class="clock"><div class="dtrow"><div id="date">載入日期…</div><div id="time">--:--:--</div></div><div id="headWeather">天氣載入中…</div></div>
 </header>
 <section class="grid">
- <button class="tile" onclick="showPanel('voice')"><span class="ico">🎙</span><strong>語音中心</strong><small>語音辨識與朗讀</small></button>
- <button class="tile" onclick="showPanel('chat')"><span class="ico">💬</span><strong>AI 對話</strong><small>Gemini 雲端 AI</small></button>
+ <button class="tile wide" onclick="showPanel('chat')"><span class="ico">💬🎙</span><strong>AI 對話</strong><small>文字＋直接語音對話（Gemini 雲端 AI）</small></button>
  <button class="tile" onclick="showPanel('weather')"><span class="ico">☁</span><strong>天氣資訊</strong><small>即時天氣查詢</small></button>
  <button class="tile" onclick="showPanel('tools')"><span class="ico">▦</span><strong>快捷工具</strong><small>快捷指令與常用網站</small></button>
  <button class="tile" onclick="showPanel('clockpanel')"><span class="ico">◷</span><strong>時鐘日期</strong><small>顯示本機時間</small></button>
  <button class="tile" onclick="showPanel('about')"><span class="ico">⚙</span><strong>系統資訊</strong><small>連線設定與相容性</small></button>
-</section>
-
-<section id="voice" class="panel">
- <h2>🎙 語音中心</h2>
- <div class="livebox">
-  <h2>🗣 直接語音對話（Gemini Live）</h2>
-  <p class="muted">不用先轉成文字：按開始後直接說話，Gemini 直接用語音回答，可以連續對話、也可以出聲打斷。建議音量不要開太大，避免喇叭聲音被麥克風收回去造成回音。使用免費額度，額度用完會停止並顯示訊息，不會產生費用。</p>
-  <button id="liveButton" onclick="toggleLive()">🎙 開始直接語音對話</button>
-  <div id="liveStatus" class="muted">尚未開始。開始前請先在 AI 對話面板輸入密碼（輸入一次後會記住）。</div>
-  <label class="muted">對話文字紀錄（僅顯示，語音是直接對話）</label>
-  <div id="liveTranscript" class="output"></div>
- </div>
- <p class="muted">以下為舊版語音辨識（先轉文字再傳送）與朗讀測試，保留備用。Chrome 70 是否能使用語音辨識，取決於瀏覽器與服務端支援。</p>
- <div class="row"><button id="voiceButton" onclick="startVoiceInput()">開始中文語音辨識</button><button onclick="stopRecognition()">停止辨識</button></div>
- <label class="muted">辨識結果</label><div id="heard" class="output">尚未開始</div>
- <label class="muted">文字轉語音測試</label><textarea id="speakText">你好，這是 ASUS ME302C AI 操作面板的語音測試。</textarea>
- <div class="row"><button onclick="speakText()">播放語音</button><button onclick="speakLast()">播放最近一次 AI 回答</button><button onclick="stopSpeech()">停止語音</button></div>
- <div id="voiceStatus" class="muted">語音功能尚未啟動。</div>
 </section>
 
 <section id="chat" class="panel">
@@ -98,9 +83,17 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
  <input id="worker" type="text" value="https://me302c-ai-proxy.guoekimo.workers.dev/" placeholder="Cloudflare Worker 網址">
  <input id="password" type="password" placeholder="APP_PASSWORD（輸入一次後自動記住）">
  <div class="row"><button onclick="forgetLogin()">忘記已保存的網址與密碼</button></div>
+ <div class="livebox">
+  <h2>🗣 直接語音對話（Gemini Live）</h2>
+  <p class="muted">不用先轉成文字：按開始後直接說話，Gemini 直接用語音回答，可以連續對話、也可以出聲打斷。建議音量不要開太大，避免喇叭聲音被麥克風收回去造成回音。使用免費額度，額度用完會停止並顯示訊息，不會產生費用。</p>
+  <button id="liveButton" onclick="toggleLive()">🎙 開始直接語音對話</button>
+  <div id="liveStatus" class="muted">尚未開始。開始前請先在上方輸入密碼（輸入一次後會記住），或按輸入框旁的「🎙 語音輸入」。</div>
+  <label class="muted">對話文字紀錄（僅顯示，語音是直接對話）</label>
+  <div id="liveTranscript" class="output"></div>
+ </div>
  <div id="chatBox" class="output"><div class="sysmsg">歡迎使用 ME302C AI 控制中心。請先輸入密碼，然後在下方輸入問題。</div></div>
  <textarea id="message" placeholder="在這裡輸入想詢問 AI 的內容…"></textarea>
- <button id="send" onclick="sendMessage()">傳送訊息給 Gemini</button>
+ <div class="sendrow"><button id="liveButton2" onclick="toggleLive()">🎙 語音輸入</button><button id="send" onclick="sendMessage()">傳送訊息給 Gemini</button></div>
  <div class="row"><button onclick="speakLast()">🔊 播放最近一次回答</button><button onclick="stopSpeech()">⏹ 停止語音</button><button onclick="clearChat()">清除對話</button></div>
 </section>
 
@@ -141,14 +134,12 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
  <div class="output" id="systemInfo"></div>
  <p class="muted">連線設定在「AI 對話」面板上方：Worker 網址已預先填好，密碼只保留在目前網頁記憶體。本面板以 ES5 JavaScript 與舊版相容 CSS 撰寫，配合 Android 4.3 / Chrome 70；Gemini 使用免費方案，額度用完時會停止呼叫並顯示訊息，不會產生費用。</p>
 </section>
-<footer>ME302C AI TOUCH PANEL · V3.1（V1 介面 + Gemini 雲端功能）</footer>
+<footer>ME302C AI TOUCH PANEL · V3.2（AI 對話整合直接語音對話）</footer>
 </div>
 <script>
 /* ME302C AI 控制中心 V3.1 — V1 視覺 + V3 功能，Android 4.3 / Chrome 70 / ES5 */
 var lastAnswer = "";
 var speechObject = null;
-var recognition = null;
-var voiceActive = false;
 
 function tick(){
  var d=new Date(),pad=function(n){return n<10?'0'+n:n;};
@@ -246,57 +237,7 @@ function speakLast() {
   speak(lastAnswer);
 }
 
-function speakText(){
- var text=document.getElementById('speakText').value;
- if(speak(text)){
-   document.getElementById('voiceStatus').innerHTML='已送出語音播放要求。';
- }
-}
 
-function startVoiceInput() {
-  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) {
-    document.getElementById("voiceStatus").innerHTML =
-      "此瀏覽器沒有提供 Web Speech 語音辨識 API。平板可以錄音，但錄音不代表瀏覽器可以直接將語音轉成文字。請改用打字輸入，AI 對話與語音播放不受影響。";
-    return;
-  }
-  if (voiceActive && recognition) { recognition.stop(); return; }
-  try {
-    recognition = new SpeechRecognition();
-    recognition.lang = "zh-TW";
-    recognition.continuous = false;
-    recognition.interimResults = false;
-    recognition.onstart = function() {
-      voiceActive = true;
-      document.getElementById("voiceButton").innerHTML = "⏹ 停止語音輸入";
-      document.getElementById("voiceStatus").innerHTML = "正在聆聽，請開始說話……";
-    };
-    recognition.onresult = function(event) {
-      var transcript = event.results[0][0].transcript;
-      document.getElementById("heard").innerHTML = "";
-      document.getElementById("heard").appendChild(document.createTextNode(transcript));
-      document.getElementById("message").value = transcript;
-      document.getElementById("voiceStatus").innerHTML =
-        "語音辨識完成，已放入 AI 對話輸入框，請確認文字後按傳送。";
-    };
-    recognition.onerror = function(event) {
-      document.getElementById("voiceStatus").innerHTML =
-        "語音辨識發生問題：" + event.error;
-    };
-    recognition.onend = function() {
-      voiceActive = false;
-      document.getElementById("voiceButton").innerHTML = "開始中文語音辨識";
-    };
-    recognition.start();
-  } catch(e) {
-    voiceActive = false;
-    document.getElementById("voiceStatus").innerHTML = "無法啟動語音辨識。";
-  }
-}
-
-function stopRecognition(){
-  if(recognition){try{recognition.stop();}catch(e){}}
-}
 
 function sendMessage() {
   var url = document.getElementById("worker").value;
@@ -314,7 +255,6 @@ function sendMessage() {
   if (url.indexOf("https://") !== 0) { alert("Worker 網址必須使用 HTTPS。"); return; }
 
   stopSpeech();
-  stopRecognition();
 
   addMessage("你：" + message, "user");
   document.getElementById("message").value = "";
@@ -374,7 +314,6 @@ function sendMessage() {
 
 function clearChat() {
   stopSpeech();
-  stopRecognition();
   document.getElementById("chatBox").innerHTML = "";
   lastAnswer = "";
 }
@@ -485,7 +424,7 @@ function renderTools(){
 }
 function escapeHtml(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 renderTools();
-document.getElementById('systemInfo').innerHTML='瀏覽器：'+escapeHtml(navigator.userAgent)+'<br>螢幕：'+screen.width+' × '+screen.height+'<br>語音辨識 API：'+((window.SpeechRecognition||window.webkitSpeechRecognition)?'存在':'未偵測到')+'<br>語音合成 API：'+(window.speechSynthesis?'存在':'未偵測到')+'<br>WebRTC：'+((window.RTCPeerConnection||window.webkitRTCPeerConnection)?'存在':'未偵測到')+'<br>AI 核心：Google Gemini（經 Cloudflare Worker）';
+document.getElementById('systemInfo').innerHTML='瀏覽器：'+escapeHtml(navigator.userAgent)+'<br>螢幕：'+screen.width+' × '+screen.height+'<br>麥克風 API：'+(((navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)||navigator.getUserMedia||navigator.webkitGetUserMedia)?'存在':'未偵測到')+'<br>語音合成 API：'+(window.speechSynthesis?'存在':'未偵測到')+'<br>WebRTC：'+((window.RTCPeerConnection||window.webkitRTCPeerConnection)?'存在':'未偵測到')+'<br>AI 核心：Google Gemini（經 Cloudflare Worker）';
 function saveLogin(){try{localStorage.setItem('me302c_worker',document.getElementById('worker').value);localStorage.setItem('me302c_password',document.getElementById('password').value);}catch(e){}}
 function loadLogin(){try{var w=localStorage.getItem('me302c_worker');var pw=localStorage.getItem('me302c_password');if(w){document.getElementById('worker').value=w;}if(pw){document.getElementById('password').value=pw;}}catch(e){}}
 function forgetLogin(){try{localStorage.removeItem('me302c_worker');localStorage.removeItem('me302c_password');}catch(e){}document.getElementById('password').value='';alert('已清除這台平板保存的網址與密碼。');}
@@ -525,6 +464,8 @@ function liveLog(who, text) {
 function liveSetButton() {
   var b = document.getElementById('liveButton');
   if (b) { b.innerHTML = liveActive ? '⏹ 停止直接語音對話' : '🎙 開始直接語音對話'; }
+  var b2 = document.getElementById('liveButton2');
+  if (b2) { b2.innerHTML = liveActive ? '⏹ 停止語音' : '🎙 語音輸入'; }
 }
 
 function bytesToBase64(bytes) {
@@ -667,7 +608,6 @@ function startLive() {
   if (!gum) { liveStatus('此瀏覽器不支援麥克風擷取，無法直接語音對話；文字對話仍可使用。'); return; }
 
   stopSpeech();
-  stopRecognition();
   liveActive = true;
   liveReady = false;
   liveSetButton();
