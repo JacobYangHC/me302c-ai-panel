@@ -146,7 +146,7 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
  <div class="output" id="systemInfo"></div>
  <p class="muted">連線設定在「AI 對話」面板上方：Worker 網址已預先填好，密碼只保留在目前網頁記憶體。本面板以 ES5 JavaScript 與舊版相容 CSS 撰寫，配合 Android 4.3 / Chrome 70；Gemini 使用免費方案，額度用完時會停止呼叫並顯示訊息，不會產生費用。</p>
 </section>
-<footer>ME302C AI TOUCH PANEL · V3.6（環境部官方 AQI＋精準預報）</footer>
+<footer>ME302C AI TOUCH PANEL · V3.6.1（天氣改走 Worker 代理）</footer>
 </div>
 <script>
 /* ME302C AI 控制中心 V3.1 — V1 視覺 + V3 功能，Android 4.3 / Chrome 70 / ES5 */
@@ -465,6 +465,26 @@ function wxScheduleRetry(seq, label, fn) {
   setTimeout(function () { if (seq === wxLoadSeq) { fn(); } }, 4000);
 }
 
+
+function wxWorkerCreds() {
+  var worker = '', password = '';
+  try {
+    var wEl = document.getElementById('worker');
+    var pEl = document.getElementById('password');
+    worker = (wEl && wEl.value) || localStorage.getItem('me302c_worker') || '';
+    password = (pEl && pEl.value) || localStorage.getItem('me302c_password') || '';
+  } catch (e) {}
+  worker = String(worker || '').replace(/^\s+|\s+$/g, '').replace(/\/+$/, '');
+  if (!worker || !password) { return null; }
+  return { worker: worker, password: password };
+}
+function wxApplyForecast(d) {
+  wxData = d;
+  wxErr.forecast = '';
+  var now = new Date();
+  wxUpdatedAt = wxPad(now.getHours()) + ':' + wxPad(now.getMinutes());
+  headWeatherUpdatedAt = wxUpdatedAt;
+}
 function loadWeatherData() {
   if (!wxIsNum(wxPlace.lat) || !wxIsNum(wxPlace.lon)) { return; }
   wxLoadSeq++;
@@ -472,7 +492,7 @@ function loadWeatherData() {
   wxErr.forecast = ''; wxErr.aq = ''; wxErr.env = '';
   wxSetStatus('正在載入 ' + wxPlace.name + ' 的預報與空氣品質……');
   wxFetchEnvironment(seq);
-  wxFetchForecast(seq, 0);
+  wxFetchWeatherViaWorker(seq);
 }
 function wxFetchEnvironment(seq) {
   var worker = '', password = '';
@@ -511,6 +531,54 @@ function wxFetchEnvironment(seq) {
   };
   xhr.onerror = function () { fail('無法連接 Worker /environment'); };
   xhr.ontimeout = function () { fail('連線逾時'); };
+  xhr.timeout = 30000;
+  xhr.send(JSON.stringify({ latitude: wxPlace.lat, longitude: wxPlace.lon }));
+}
+
+function wxFetchWeatherViaWorker(seq) {
+  var creds = wxWorkerCreds();
+  if (!creds) { wxFetchForecast(seq, 0); return; }
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', creds.worker + '/weather', true);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.setRequestHeader('X-App-Password', creds.password);
+  var settled = false;
+  function fallback(reason) {
+    if (settled || seq !== wxLoadSeq) { return; }
+    settled = true;
+    wxSetStatus('Worker 天氣代理失敗：' + reason + '，改試平板直接連接 Open-Meteo……');
+    wxFetchForecast(seq, 0);
+  }
+  xhr.onreadystatechange = function () {
+    if (xhr.readyState !== 4 || settled || seq !== wxLoadSeq) { return; }
+    var data = null;
+    try { data = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status !== 200 || !data || (!data.forecast && !data.airQuality)) {
+      fallback((data && (data.detail || data.error)) || ('HTTP ' + xhr.status));
+      return;
+    }
+    settled = true;
+    if (data.forecast && data.forecast.current) {
+      wxApplyForecast(data.forecast);
+    } else if (data.errors && data.errors.forecast) {
+      wxErr.forecast = 'Worker 天氣代理：' + data.errors.forecast;
+    }
+    if (data.airQuality && data.airQuality.current) {
+      wxAQ = data.airQuality;
+      wxErr.aq = '';
+    } else if (data.errors && data.errors.airQuality) {
+      wxErr.aq = 'Worker 天氣代理：' + data.errors.airQuality;
+    }
+    if (!wxData && wxErr.forecast) {
+      /* 預報沒拿到就退回直連再試 */
+      wxSetStatus('Worker 天氣代理未取得預報（' + wxErr.forecast + '），改試平板直接連接……');
+      wxFetchForecast(seq, 0);
+      return;
+    }
+    wxRender(); wxHeaderFail(); wxUpdateStatus();
+  };
+  xhr.onerror = function () { fallback('無法連接 Worker /weather'); };
+  xhr.ontimeout = function () { fallback('Worker /weather 連線逾時'); };
   xhr.timeout = 30000;
   xhr.send(JSON.stringify({ latitude: wxPlace.lat, longitude: wxPlace.lon }));
 }
@@ -648,9 +716,16 @@ function wxGeoTry(seq, query, variants, idx, attempt, isInit) {
     return;
   }
   var variant = variants[idx];
+  var creds = wxWorkerCreds();
   var geo = new XMLHttpRequest();
-  geo.open('GET', 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(variant) +
-    '&count=5&language=zh&format=json', true);
+  if (creds) {
+    geo.open('POST', creds.worker + '/geocode', true);
+    geo.setRequestHeader('Content-Type', 'application/json');
+    geo.setRequestHeader('X-App-Password', creds.password);
+  } else {
+    geo.open('GET', 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(variant) +
+      '&count=5&language=zh&format=json', true);
+  }
   var settled = false;
   function fail(reason) {
     if (settled || seq !== wxLoadSeq) { return; }
@@ -667,7 +742,7 @@ function wxGeoTry(seq, query, variants, idx, attempt, isInit) {
   }
   geo.onreadystatechange = function () {
     if (geo.readyState !== 4 || settled || seq !== wxLoadSeq) { return; }
-    if (geo.status !== 200) { fail(geo.status === 0 ? '無法連接地點查詢服務（網路或連線被擋）' : wxErrText(geo)); return; }
+    if (geo.status !== 200) { var gd = null; try { gd = JSON.parse(geo.responseText); } catch (e2) {} fail(geo.status === 0 ? (creds ? '無法連接 Worker /geocode' : '無法連接地點查詢服務（網路或連線被擋）') : ((gd && (gd.detail || gd.error)) ? ('Worker 地點查詢：' + (gd.detail || gd.error)) : wxErrText(geo))); return; }
     try {
       var g = JSON.parse(geo.responseText);
       var place = (g.results && g.results.length) ? wxPickPlace(g.results, variant) : null;
@@ -682,10 +757,10 @@ function wxGeoTry(seq, query, variants, idx, attempt, isInit) {
       loadWeatherData();
     } catch (e) { fail('資料解析失敗'); }
   };
-  geo.onerror = function () { fail('無法連接地點查詢服務（網路或連線被擋）'); };
-  geo.ontimeout = function () { fail('連線逾時'); };
+  geo.onerror = function () { fail(creds ? '無法連接 Worker /geocode' : '無法連接地點查詢服務（網路或連線被擋）'); };
+  geo.ontimeout = function () { fail('地點查詢連線逾時'); };
   geo.timeout = 30000;
-  geo.send(null);
+  geo.send(creds ? JSON.stringify({ query: variant }) : null);
 }
 
 function getWeather() {
