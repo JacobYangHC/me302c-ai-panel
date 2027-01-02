@@ -146,7 +146,7 @@ footer{text-align:center;padding:18px 4px;color:#6e8da8;font-size:11px}
  <div class="output" id="systemInfo"></div>
  <p class="muted">連線設定在「AI 對話」面板上方：Worker 網址已預先填好，密碼只保留在目前網頁記憶體。本面板以 ES5 JavaScript 與舊版相容 CSS 撰寫，配合 Android 4.3 / Chrome 70；Gemini 使用免費方案，額度用完時會停止呼叫並顯示訊息，不會產生費用。</p>
 </section>
-<footer>ME302C AI TOUCH PANEL · V3.5（精準天氣預報＋空氣品質）</footer>
+<footer>ME302C AI TOUCH PANEL · V3.6（環境部官方 AQI＋精準預報）</footer>
 </div>
 <script>
 /* ME302C AI 控制中心 V3.1 — V1 視覺 + V3 功能，Android 4.3 / Chrome 70 / ES5 */
@@ -197,8 +197,11 @@ loadLogin();
 var wxPlace = { name: '', lat: null, lon: null };
 var wxData = null;
 var wxAQ = null;
+var wxEnv = null;
 var wxUpdatedAt = '';
 var wxPending = 0;
+var wxErr = { forecast: '', aq: '', geo: '', env: '' };
+var wxLoadSeq = 0;
 
 function wxPad(n) { return n < 10 ? '0' + n : '' + n; }
 function wxIsNum(v) { return v !== null && v !== undefined && !isNaN(Number(v)); }
@@ -222,6 +225,34 @@ function aqiText(v) {
   v = Number(v);
   var q = v <= 50 ? '良好' : (v <= 100 ? '普通' : (v <= 150 ? '敏感族群不健康' : (v <= 200 ? '不健康' : (v <= 300 ? '非常不健康' : '危害'))));
   return Math.round(v) + '（' + q + '）';
+}
+function wxEnvStation() {
+  return (wxEnv && wxEnv.station && wxEnv.station.name) ? wxEnv.station : null;
+}
+function wxEnvVal(v, unit) {
+  return (v === null || v === undefined || v === '') ? '--' : (v + (unit || ''));
+}
+function wxOfficialPm25Text() {
+  var st = wxEnvStation();
+  if (!st || !wxIsNum(st.pm25)) { return ''; }
+  return 'PM2.5 ' + Math.round(Number(st.pm25)) + ' µg/m³（' + pm25Level(st.pm25) +
+    '，' + st.name + '測站）';
+}
+function wxOfficialAQHtml() {
+  var st = wxEnvStation();
+  if (!st) { return ''; }
+  var html = '<h3>空氣品質（環境部官方測站）</h3><div class="wxnow">' +
+    escapeHtml(st.county || '') + ' ' + escapeHtml(st.name) + '測站' +
+    (wxIsNum(wxEnv.distanceKm) ? '（距離約 ' + wxVal(wxEnv.distanceKm, 1) + ' km）' : '') + '<br>' +
+    'AQI ' + wxEnvVal(st.aqi) + (st.status ? '（' + escapeHtml(st.status) + '）' : '') +
+    (st.pollutant ? '　主要污染物 ' + escapeHtml(st.pollutant) : '') + '<br>' +
+    'PM2.5 ' + wxEnvVal(st.pm25, ' µg/m³') + '　PM10 ' + wxEnvVal(st.pm10, ' µg/m³') + '<br>' +
+    '臭氧 O₃ ' + wxEnvVal(st.o3, ' ppb') + '　二氧化氮 NO₂ ' + wxEnvVal(st.no2, ' ppb') +
+    '　二氧化硫 SO₂ ' + wxEnvVal(st.so2, ' ppb') + '　一氧化碳 CO ' + wxEnvVal(st.co, ' ppm') + '<br>' +
+    '發布時間：' + escapeHtml(wxEnvVal(st.publishTime)) + '</div>' +
+    '<div class="muted">來源：' + escapeHtml(wxEnv.source || '台灣環境部官方測站資料') +
+    '。這是最近測站的監測值，不代表平板所在位置的直接量測。</div>';
+  return html;
 }
 function uvText(v) {
   if (!wxIsNum(v)) { return '--'; }
@@ -254,8 +285,9 @@ function wxSetStatus(msg) {
   var el = document.getElementById('weatherStatus');
   if (el) { el.innerHTML = escapeHtml(msg); }
 }
-function wxSavePlace(name, lat, lon) {
+function wxSavePlace(name, lat, lon, save) {
   wxPlace = { name: name, lat: Number(lat), lon: Number(lon) };
+  if (save === false) { return; }
   try {
     localStorage.setItem('me302c_place_name', name);
     localStorage.setItem('me302c_lat', '' + wxPlace.lat);
@@ -344,7 +376,25 @@ function wxFormatAQRows(aq, count) {
 function wxRender() {
   var head = document.getElementById('headWeather');
   var box = document.getElementById('weatherResult');
-  if (!wxData || !wxData.current) { return; }
+  if (!wxData || !wxData.current) {
+    if (wxEnvStation() && box) {
+      box.innerHTML = '<div class="wxloc">地點：' + escapeHtml(wxPlace.name) + '</div>' +
+        wxOfficialAQHtml() +
+        '<div class="muted">天氣預報尚未載入' + (wxErr.forecast ? '（' + escapeHtml(wxErr.forecast) + '）' : '') +
+        '，官方空氣品質先顯示；可按「立即更新」重試。</div>';
+      return;
+    }
+    if (wxAQ && wxAQ.current && box) {
+      var aqOnly = wxAQ.current;
+      box.innerHTML = '<div class="wxloc">地點：' + escapeHtml(wxPlace.name) + '</div>' +
+        '<h3>空氣品質</h3><div class="wxnow">PM2.5 ' + wxInt(aqOnly.pm2_5) + ' µg/m³（' +
+        escapeHtml(pm25Level(aqOnly.pm2_5) || '--') + '）　PM10 ' + wxInt(aqOnly.pm10) +
+        ' µg/m³<br>US AQI ' + aqiText(aqOnly.us_aqi) + '</div>' +
+        '<div class="muted">天氣預報尚未載入' + (wxErr.forecast ? '（' + escapeHtml(wxErr.forecast) + '）' : '') +
+        '，空氣品質先顯示；可按「立即更新」重試。</div>';
+    }
+    return;
+  }
   var c = wxData.current, h = wxData.hourly || {};
   var hi = wxHourIndex(wxData);
   var nextRain = wxArr(h.precipitation_probability, hi + 1);
@@ -353,7 +403,7 @@ function wxRender() {
   if (head) {
     head.innerHTML = escapeHtml(wxPlace.name) + '｜' + escapeHtml(getWeatherDescription(c.weather_code)) + ' ' +
       wxVal(c.temperature_2m, 1) + '°C｜體感 ' + wxVal(c.apparent_temperature, 1) + '°C｜' +
-      pm25Text(aqC.pm2_5) + '｜降雨機率 ' + wxPct(nextRain);
+      (wxOfficialPm25Text() || pm25Text(aqC.pm2_5)) + '｜降雨機率 ' + wxPct(nextRain);
   }
   if (!box) { return; }
   var html = '';
@@ -369,32 +419,102 @@ function wxRender() {
     wxFormatHourlyRows(wxData, 12) + '</table>';
   html += '<h3>今明後天</h3><table class="wxtable"><tr><th>日期</th><th>狀況</th><th>高低溫</th><th>降雨</th><th>UV / 日出日落</th></tr>' +
     wxFormatDailyRows(wxData) + '</table>';
-  html += '<h3>空氣品質</h3><div class="wxnow">PM2.5 ' + wxInt(aqC.pm2_5) + ' µg/m³（' + escapeHtml(pm25Level(aqC.pm2_5) || '--') +
+  if (wxEnvStation()) {
+    html += wxOfficialAQHtml();
+    html += '<h3>空氣品質趨勢（Open-Meteo 模式估計）</h3>';
+  } else {
+    html += '<h3>空氣品質（Open-Meteo 模式估計）</h3>';
+  }
+  html += '<div class="wxnow">PM2.5 ' + wxInt(aqC.pm2_5) + ' µg/m³（' + escapeHtml(pm25Level(aqC.pm2_5) || '--') +
     '）　PM10 ' + wxInt(aqC.pm10) + ' µg/m³<br>US AQI ' + aqiText(aqC.us_aqi) +
     '　臭氧 O₃ ' + wxInt(aqC.ozone) + ' µg/m³　二氧化氮 NO₂ ' + wxInt(aqC.nitrogen_dioxide) + ' µg/m³</div>';
   html += '<table class="wxtable"><tr><th>時間</th><th>PM2.5</th><th>PM10</th></tr>' + wxFormatAQRows(wxAQ, 6) + '</table>';
-  html += '<div class="muted">空氣品質為 CAMS／Open-Meteo 模式估計，不是台灣環境部測站即時值，僅供趨勢參考；要看官方測站值請開下方中央氣象署／環境部連結。</div>';
+  if (wxErr.env) { html += '<div class="muted">環境部官方 AQI 載入失敗：' + escapeHtml(wxErr.env) + '，目前顯示 Open-Meteo 模式估計，天氣預報不受影響。</div>'; }
+  if (wxErr.aq) { html += '<div class="muted">Open-Meteo 空氣品質更新失敗：' + escapeHtml(wxErr.aq) + '，趨勢暫無資料，天氣預報不受影響。</div>'; }
+  html += '<div class="muted">Open-Meteo 空氣品質為 CAMS 模式估計，僅供趨勢參考；官方測站值以上方環境部資料為準。</div>';
   box.innerHTML = html;
 }
 
-function wxFail(kind, reason) {
-  var msg = kind + '更新失敗：' + reason + '。';
-  if (wxData) {
-    msg += '畫面保留上次成功資料（' + wxTimeText(wxData.current ? wxData.current.time : '') + '），可按「立即更新」重試。';
-  } else {
-    msg += '請檢查網路後按「立即更新」。';
-    var box = document.getElementById('weatherResult');
-    if (box) { box.innerHTML = escapeHtml(msg); }
-    var head = document.getElementById('headWeather');
-    if (head) { head.innerHTML = '天氣載入失敗，請到天氣資訊面板按立即更新'; }
+
+function wxErrText(xhr) {
+  var reason = '';
+  try { var d = JSON.parse(xhr.responseText); if (d && d.reason) { reason = d.reason; } } catch (e) {}
+  return 'HTTP ' + xhr.status + (reason ? '（' + reason + '）' : '');
+}
+function wxUpdateStatus() {
+  var parts = [];
+  if (wxData && wxData.current) {
+    parts.push('已更新：' + wxPlace.name + '，資料時間 ' + wxTimeText(wxData.current.time) + '（Open-Meteo）。每 15 分鐘自動更新。');
   }
-  wxSetStatus(msg);
+  if (wxErr.forecast) { parts.push('天氣預報更新失敗：' + wxErr.forecast + '。'); }
+  if (wxErr.aq) { parts.push('Open-Meteo 空氣品質更新失敗：' + wxErr.aq + '。'); }
+  if (wxEnvStation()) { parts.push('環境部官方 AQI：' + wxEnvStation().name + '測站，發布 ' + wxEnvVal(wxEnvStation().publishTime) + '。'); }
+  else if (wxErr.env) { parts.push('環境部官方 AQI 載入失敗：' + wxErr.env + '，改顯示模式估計。'); }
+  if (wxErr.geo) { parts.push('地點查詢失敗：' + wxErr.geo + '。'); }
+  if (!wxData && (wxErr.forecast || wxErr.geo)) { parts.push('請檢查網路後按「立即更新」。'); }
+  if (parts.length) { wxSetStatus(parts.join(' ')); }
+}
+function wxHeaderFail() {
+  var head = document.getElementById('headWeather');
+  if (!head || wxData) { return; }
+  var reason = wxErr.forecast || wxErr.geo;
+  if (reason) { head.innerHTML = escapeHtml('天氣載入失敗：' + reason + '，請到天氣資訊面板按立即更新'); }
+}
+function wxScheduleRetry(seq, label, fn) {
+  wxSetStatus(label + '，4 秒後自動重試一次……');
+  setTimeout(function () { if (seq === wxLoadSeq) { fn(); } }, 4000);
 }
 
 function loadWeatherData() {
   if (!wxIsNum(wxPlace.lat) || !wxIsNum(wxPlace.lon)) { return; }
+  wxLoadSeq++;
+  var seq = wxLoadSeq;
+  wxErr.forecast = ''; wxErr.aq = ''; wxErr.env = '';
   wxSetStatus('正在載入 ' + wxPlace.name + ' 的預報與空氣品質……');
-  wxPending = 2;
+  wxFetchEnvironment(seq);
+  wxFetchForecast(seq, 0);
+}
+function wxFetchEnvironment(seq) {
+  var worker = '', password = '';
+  try {
+    var wEl = document.getElementById('worker');
+    var pEl = document.getElementById('password');
+    worker = (wEl && wEl.value) || localStorage.getItem('me302c_worker') || '';
+    password = (pEl && pEl.value) || localStorage.getItem('me302c_password') || '';
+  } catch (e) {}
+  worker = String(worker || '').replace(/^\s+|\s+$/g, '').replace(/\/+$/, '');
+  if (!worker || !password) { return; } /* 沒密碼就跳過官方 AQI，改用 Open-Meteo，不報錯 */
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', worker + '/environment', true);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.setRequestHeader('X-App-Password', password);
+  var settled = false;
+  function fail(reason) {
+    if (settled || seq !== wxLoadSeq) { return; }
+    settled = true;
+    wxErr.env = reason;
+    wxRender(); wxUpdateStatus();
+  }
+  xhr.onreadystatechange = function () {
+    if (xhr.readyState !== 4 || settled || seq !== wxLoadSeq) { return; }
+    var data = null;
+    try { data = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status !== 200) {
+      fail((data && (data.detail || data.error)) || ('HTTP ' + xhr.status));
+      return;
+    }
+    if (!data || !data.station || !data.station.name) { fail('回傳無測站資料'); return; }
+    settled = true;
+    wxEnv = data;
+    wxErr.env = '';
+    wxRender(); wxUpdateStatus();
+  };
+  xhr.onerror = function () { fail('無法連接 Worker /environment'); };
+  xhr.ontimeout = function () { fail('連線逾時'); };
+  xhr.timeout = 30000;
+  xhr.send(JSON.stringify({ latitude: wxPlace.lat, longitude: wxPlace.lon }));
+}
+function wxFetchForecast(seq, attempt) {
   var lat = encodeURIComponent(wxPlace.lat), lon = encodeURIComponent(wxPlace.lon);
   var xhr = new XMLHttpRequest();
   xhr.open('GET', 'https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon +
@@ -402,78 +522,176 @@ function loadWeatherData() {
     '&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,relative_humidity_2m,wind_speed_10m,uv_index' +
     '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset' +
     '&timezone=auto&forecast_days=3', true);
+  var settled = false;
+  function fail(reason) {
+    if (settled || seq !== wxLoadSeq) { return; }
+    settled = true;
+    wxErr.forecast = reason;
+    if (attempt < 1) {
+      wxHeaderFail();
+      wxScheduleRetry(seq, '天氣預報更新失敗：' + reason, function () { wxFetchForecast(seq, attempt + 1); });
+    } else {
+      wxRender(); wxHeaderFail(); wxUpdateStatus();
+      wxFetchAQ(seq, 0);
+    }
+  }
   xhr.onreadystatechange = function () {
-    if (xhr.readyState !== 4) { return; }
-    wxPending--;
-    if (xhr.status !== 200) { wxFail('天氣預報', 'HTTP ' + xhr.status); return; }
+    if (xhr.readyState !== 4 || settled || seq !== wxLoadSeq) { return; }
+    if (xhr.status !== 200) { fail(xhr.status === 0 ? '無法連接 Open-Meteo（網路或連線被擋）' : wxErrText(xhr)); return; }
     try {
       var d = JSON.parse(xhr.responseText);
-      if (!d.current) { wxFail('天氣預報', '回傳無目前資料'); return; }
+      if (!d.current) { fail('回傳無目前資料'); return; }
+      settled = true;
       wxData = d;
+      wxErr.forecast = '';
       var now = new Date();
       wxUpdatedAt = wxPad(now.getHours()) + ':' + wxPad(now.getMinutes());
       headWeatherUpdatedAt = wxUpdatedAt;
-      wxRender();
-      wxSetStatus('已更新：' + wxPlace.name + '，資料時間 ' + wxTimeText(d.current.time) + '（Open-Meteo）。每 15 分鐘自動更新。');
-    } catch (e) { wxFail('天氣預報', '資料解析失敗'); }
+      wxRender(); wxUpdateStatus();
+      wxFetchAQ(seq, 0);
+    } catch (e) { fail('資料解析失敗'); }
   };
-  xhr.onerror = function () { wxPending--; wxFail('天氣預報', '無法連接 Open-Meteo'); };
-  xhr.ontimeout = function () { wxPending--; wxFail('天氣預報', '連線逾時'); };
-  xhr.timeout = 20000;
+  xhr.onerror = function () { fail('無法連接 Open-Meteo（網路或連線被擋）'); };
+  xhr.ontimeout = function () { fail('連線逾時'); };
+  xhr.timeout = 30000;
   xhr.send(null);
-
+}
+function wxFetchAQ(seq, attempt) {
+  var lat = encodeURIComponent(wxPlace.lat), lon = encodeURIComponent(wxPlace.lon);
   var aq = new XMLHttpRequest();
   aq.open('GET', 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=' + lat + '&longitude=' + lon +
     '&current=pm2_5,pm10,us_aqi,ozone,nitrogen_dioxide&hourly=pm2_5,pm10&timezone=auto&forecast_days=2', true);
+  var settled = false;
+  function fail(reason) {
+    if (settled || seq !== wxLoadSeq) { return; }
+    settled = true;
+    wxErr.aq = reason;
+    if (attempt < 1) {
+      wxRender();
+      wxScheduleRetry(seq, '空氣品質更新失敗：' + reason + '（天氣預報不受影響）', function () { wxFetchAQ(seq, attempt + 1); });
+    } else {
+      wxRender(); wxUpdateStatus();
+    }
+  }
   aq.onreadystatechange = function () {
-    if (aq.readyState !== 4) { return; }
-    wxPending--;
-    if (aq.status !== 200) { wxFail('空氣品質', 'HTTP ' + aq.status); return; }
+    if (aq.readyState !== 4 || settled || seq !== wxLoadSeq) { return; }
+    if (aq.status !== 200) { fail(aq.status === 0 ? '無法連接空氣品質服務（網路或連線被擋）' : wxErrText(aq)); return; }
     try {
       var d = JSON.parse(aq.responseText);
-      if (!d.current) { wxFail('空氣品質', '回傳無目前資料'); return; }
+      if (!d.current) { fail('回傳無目前資料'); return; }
+      settled = true;
       wxAQ = d;
-      wxRender();
-    } catch (e) { wxFail('空氣品質', '資料解析失敗'); }
+      wxErr.aq = '';
+      wxRender(); wxUpdateStatus();
+    } catch (e) { fail('資料解析失敗'); }
   };
-  aq.onerror = function () { wxPending--; wxFail('空氣品質', '無法連接空氣品質服務'); };
-  aq.ontimeout = function () { wxPending--; wxFail('空氣品質', '連線逾時'); };
-  aq.timeout = 20000;
+  aq.onerror = function () { fail('無法連接空氣品質服務（網路或連線被擋）'); };
+  aq.ontimeout = function () { fail('連線逾時'); };
+  aq.timeout = 30000;
   aq.send(null);
 }
 
-function geocodeAndLoad(query) {
+function wxGeoVariants(query) {
+  var q = String(query || '').replace(/^\s+|\s+$/g, '');
+  var list = [], seen = {}, i, v;
+  function add(x) {
+    x = String(x || '').replace(/^\s+|\s+$/g, '');
+    if (x && !seen[x]) { seen[x] = 1; list.push(x); }
+  }
+  add(q);
+  add(q.replace(/\s+/g, ''));
+  var m = q.replace(/\s+/g, '').match(/^.+?[市縣](.+[區鄉鎮市])$/);
+  if (m) { add(m[1]); }
+  add(q.split(/\s+/)[0]);
+  var base = list.slice(0);
+  for (i = 0; i < base.length; i++) {
+    v = base[i].replace(/[區市縣鄉鎮]$/, '');
+    if (v.length >= 2) { add(v); }
+  }
+  add(q + ', Taiwan');
+  return list;
+}
+function wxPickPlace(results, variant) {
+  var i, tw = null;
+  for (i = 0; i < results.length; i++) {
+    if (results[i].country_code === 'TW') {
+      if (results[i].name === variant) { return results[i]; }
+      if (!tw) { tw = results[i]; }
+    }
+  }
+  if (tw) { return tw; }
+  for (i = 0; i < results.length; i++) {
+    if (results[i].name === variant) { return results[i]; }
+  }
+  return null;
+}
+function wxFallbackTaipei(note) {
+  wxSavePlace('台北市（預設地點）', 25.033, 121.565, false);
+  wxSetStatus(note + '先顯示台北市預設地點天氣；請在上方輸入區／鄉鎮名稱（例如「板橋區」）查詢你的地點。');
+  loadWeatherData();
+}
+function geocodeAndLoad(query, isInit) {
+  wxLoadSeq++;
+  var seq = wxLoadSeq;
+  wxErr.geo = '';
+  var variants = wxGeoVariants(query);
   wxSetStatus('正在查詢地點「' + query + '」……');
+  wxGeoTry(seq, query, variants, 0, 0, isInit);
+}
+function wxGeoTry(seq, query, variants, idx, attempt, isInit) {
+  if (idx >= variants.length) {
+    if (isInit || !wxData) {
+      wxFallbackTaipei('找不到地點「' + query + '」。');
+    } else {
+      wxSetStatus('找不到地點「' + query + '」，畫面保留目前地點天氣。請輸入區／鄉鎮名稱，例如「板橋區」，或按「使用平板目前位置」。');
+    }
+    return;
+  }
+  var variant = variants[idx];
   var geo = new XMLHttpRequest();
-  geo.open('GET', 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(query) +
+  geo.open('GET', 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent(variant) +
     '&count=5&language=zh&format=json', true);
+  var settled = false;
+  function fail(reason) {
+    if (settled || seq !== wxLoadSeq) { return; }
+    settled = true;
+    wxErr.geo = reason;
+    if (attempt < 1) {
+      wxHeaderFail();
+      wxScheduleRetry(seq, '地點查詢失敗：' + reason, function () { wxGeoTry(seq, query, variants, idx, attempt + 1, isInit); });
+    } else if (isInit || !wxData) {
+      wxFallbackTaipei('地點查詢失敗：' + reason + '。');
+    } else {
+      wxUpdateStatus();
+    }
+  }
   geo.onreadystatechange = function () {
-    if (geo.readyState !== 4) { return; }
-    if (geo.status !== 200) { wxFail('地點查詢', 'HTTP ' + geo.status); return; }
+    if (geo.readyState !== 4 || settled || seq !== wxLoadSeq) { return; }
+    if (geo.status !== 200) { fail(geo.status === 0 ? '無法連接地點查詢服務（網路或連線被擋）' : wxErrText(geo)); return; }
     try {
       var g = JSON.parse(geo.responseText);
-      if (!g.results || !g.results.length) {
-        wxSetStatus('找不到地點「' + query + '」。請輸入區／鄉鎮名稱，例如「板橋區」「新北市板橋區」，或按「使用平板目前位置」。');
+      var place = (g.results && g.results.length) ? wxPickPlace(g.results, variant) : null;
+      if (!place) {
+        settled = true;
+        wxGeoTry(seq, query, variants, idx + 1, 0, isInit);
         return;
       }
-      var place = g.results[0], i;
-      for (i = 0; i < g.results.length; i++) {
-        if (g.results[i].country_code === 'TW') { place = g.results[i]; break; }
-      }
+      settled = true;
+      wxErr.geo = '';
       wxSavePlace(wxPlaceLabel(place), place.latitude, place.longitude);
       loadWeatherData();
-    } catch (e) { wxFail('地點查詢', '資料解析失敗'); }
+    } catch (e) { fail('資料解析失敗'); }
   };
-  geo.onerror = function () { wxFail('地點查詢', '無法連接地點查詢服務'); };
-  geo.ontimeout = function () { wxFail('地點查詢', '連線逾時'); };
-  geo.timeout = 20000;
+  geo.onerror = function () { fail('無法連接地點查詢服務（網路或連線被擋）'); };
+  geo.ontimeout = function () { fail('連線逾時'); };
+  geo.timeout = 30000;
   geo.send(null);
 }
 
 function getWeather() {
   var city = document.getElementById('weatherCity').value.replace(/^\s+|\s+$/g, '');
   if (!city) { alert('請輸入區／鄉鎮或城市名稱，例如：板橋區'); return; }
-  geocodeAndLoad(city);
+  geocodeAndLoad(city, false);
 }
 function refreshWeather() {
   if (wxIsNum(wxPlace.lat) && wxIsNum(wxPlace.lon)) { loadWeatherData(); }
@@ -509,7 +727,7 @@ function initWeather() {
     wxSavePlace(name, lat, lon);
     loadWeatherData();
   } else {
-    geocodeAndLoad(city || 'Taipei');
+    geocodeAndLoad(city || 'Taipei', true);
   }
 }
 
@@ -546,8 +764,19 @@ function panelContextText() {
         '°C（體感 ' + wxVal(wxArr(daily.apparent_temperature_min, 1), 1) + '–' + wxVal(wxArr(daily.apparent_temperature_max, 1), 1) +
         '°C），降雨機率最高 ' + wxPct(wxArr(daily.precipitation_probability_max, 1)) + '。';
     }
-    text += '空氣品質（CAMS 模式估計，非環境部測站值）：PM2.5 ' + wxInt(aqC.pm2_5) + ' µg/m³（' +
-      (pm25Level(aqC.pm2_5) || '--') + '），PM10 ' + wxInt(aqC.pm10) + ' µg/m³，US AQI ' + aqiText(aqC.us_aqi) + '。';
+    var envSt = wxEnvStation();
+    if (envSt) {
+      text += '空氣品質（台灣環境部官方測站）：' + (envSt.county || '') + envSt.name + '測站' +
+        (wxIsNum(wxEnv.distanceKm) ? '，距離約 ' + wxVal(wxEnv.distanceKm, 1) + ' km' : '') +
+        '，AQI ' + wxEnvVal(envSt.aqi) + (envSt.status ? '（' + envSt.status + '）' : '') +
+        (envSt.pollutant ? '，主要污染物 ' + envSt.pollutant : '') +
+        '，PM2.5 ' + wxEnvVal(envSt.pm25, ' µg/m³') + '，PM10 ' + wxEnvVal(envSt.pm10, ' µg/m³') +
+        '，臭氧 ' + wxEnvVal(envSt.o3, ' ppb') + '，二氧化氮 ' + wxEnvVal(envSt.no2, ' ppb') +
+        '，發布時間 ' + wxEnvVal(envSt.publishTime) + '。';
+    } else {
+      text += '空氣品質（CAMS 模式估計，非環境部測站值）：PM2.5 ' + wxInt(aqC.pm2_5) + ' µg/m³（' +
+        (pm25Level(aqC.pm2_5) || '--') + '），PM10 ' + wxInt(aqC.pm10) + ' µg/m³，US AQI ' + aqiText(aqC.us_aqi) + '。';
+    }
   } else {
     text += '面板天氣預報尚未載入完成。';
   }
